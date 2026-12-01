@@ -1,0 +1,103 @@
+name: Release APK
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+env:
+  ANDROID_HOME: /usr/local/lib/android/sdk
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout (SHA-256 repo, fetch by tag name)
+        run: |
+          git clone --depth 1 --branch "${GITHUB_REF_NAME}" "https://github.com/${GITHUB_REPOSITORY}.git" .
+          git config --global --add safe.directory "$PWD"
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Install Android SDK 36
+        run: |
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          test -x "$SDKMANAGER" || { echo "sdkmanager not found at $SDKMANAGER" >&2; exit 1; }
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
+          "$SDKMANAGER" "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Resolve version from tag
+        id: version
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          VERSION="${TAG#v}"
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Tag must be vMAJOR.MINOR.PATCH (e.g. v0.1.0), got: $TAG" >&2
+            exit 1
+          fi
+          IFS='.' read -r MAJOR MINOR PATCH <<< "$VERSION"
+          CODE=$((10#$MAJOR * 1000000 + 10#$MINOR * 1000 + 10#$PATCH))
+          echo "name=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "code=$CODE" >> "$GITHUB_OUTPUT"
+          echo "Version: $VERSION ($CODE)"
+
+      - name: Check signing secrets
+        env:
+          KEYSTORE_BASE64: ${{ secrets.LINKO_RELEASE_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.LINKO_RELEASE_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.LINKO_RELEASE_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.LINKO_RELEASE_KEY_PASSWORD }}
+        run: |
+          for name in KEYSTORE_BASE64 STORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
+            if [ -z "${!name}" ]; then
+              echo "Missing required GitHub secret for signing: $name" >&2
+              exit 1
+            fi
+          done
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/linko-release.jks"
+          chmod 600 "$RUNNER_TEMP/linko-release.jks"
+
+      - name: Build signed release APK
+        env:
+          LINKO_VERSION_NAME: ${{ steps.version.outputs.name }}
+          LINKO_VERSION_CODE: ${{ steps.version.outputs.code }}
+          LINKO_RELEASE_STORE_FILE: ${{ runner.temp }}/linko-release.jks
+          LINKO_RELEASE_STORE_PASSWORD: ${{ secrets.LINKO_RELEASE_STORE_PASSWORD }}
+          LINKO_RELEASE_KEY_ALIAS: ${{ secrets.LINKO_RELEASE_KEY_ALIAS }}
+          LINKO_RELEASE_KEY_PASSWORD: ${{ secrets.LINKO_RELEASE_KEY_PASSWORD }}
+        run: |
+          chmod +x ./gradlew
+          ./gradlew assembleRelease --no-daemon
+
+      - name: Verify APK is signed
+        run: |
+          APK="app/build/outputs/apk/release/app-release.apk"
+          test -f "$APK" || { echo "APK not found: $APK" >&2; exit 1; }
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" \( -name apksigner -o -name apksigner.bat \) -type f | sort -V | tail -1)
+          test -n "$APKSIGNER" || { echo "apksigner not found" >&2; exit 1; }
+          "$APKSIGNER" verify --verbose "$APK"
+
+      - name: Rename APK
+        run: cp app/build/outputs/apk/release/app-release.apk "linko-timer-${{ steps.version.outputs.name }}.apk"
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: linko-timer-${{ steps.version.outputs.name }}
+          path: linko-timer-${{ steps.version.outputs.name }}.apk
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            --title "Linko Timer ${{ steps.version.outputs.name }}" \
+            --generate-notes \
+            "linko-timer-${{ steps.version.outputs.name }}.apk"

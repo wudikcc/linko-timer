@@ -62,7 +62,39 @@
 
 产物路径：`app/build/outputs/apk/debug/`。
 
-> 注意：`release` 构建类型开启了代码压缩与资源缩减，但默认不设置签名配置，产出的是未签名包。正式发布需在 `gradle.properties` 中配置 `linkoReleaseStoreFile`、`linkoReleaseStorePassword`、`linkoReleaseKeyAlias`、`linkoReleaseKeyPassword` 四项，Gradle 会自动启用正式签名。
+> 注意：`release` 构建类型开启了代码压缩与资源缩减，但默认不设置签名配置，产出的是未签名包。正式发布需配置四项签名参数，Gradle 会自动启用正式签名：
+> - 本地构建：在 `gradle.properties` 中配置 `linkoReleaseStoreFile`、`linkoReleaseStorePassword`、`linkoReleaseKeyAlias`、`linkoReleaseKeyPassword`。
+> - CI 发布：通过同名环境变量 `LINKO_RELEASE_STORE_FILE`、`LINKO_RELEASE_STORE_PASSWORD`、`LINKO_RELEASE_KEY_ALIAS`、`LINKO_RELEASE_KEY_PASSWORD` 注入。
+
+## 自动发布
+
+推送 `v*` 格式的 tag 会自动触发 GitHub Actions，构建签名后的 Release APK 并创建 GitHub Release。
+
+**首次配置**：在仓库 **Settings → Secrets and variables → Actions → New repository secret** 中添加四项：
+
+| Secret | 说明 |
+| --- | --- |
+| `LINKO_RELEASE_KEYSTORE_BASE64` | 正式 keystore 文件的 base64 编码（单行） |
+| `LINKO_RELEASE_STORE_PASSWORD` | keystore 密码 |
+| `LINKO_RELEASE_KEY_PASSWORD` | 密钥密码 |
+| `LINKO_RELEASE_KEY_ALIAS` | 密钥别名 |
+
+**发布步骤**：
+
+```bash
+# 1. 确保改动已推送
+git push origin main
+
+# 2. 打 tag 并推送（tag 格式必须为 v主版本.次版本.补丁）
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+tag `v0.1.0` 会生成 `versionName=0.1.0`、`versionCode=1000`；版本号按 `主版本 × 1000000 + 次版本 × 1000 + 补丁` 计算，无需手动改 `build.gradle.kts`。
+
+工作流会校验四项 Secret 是否齐全、校验 APK 是否带有签名条目，任一失败都会中止发布。
+
+> **密钥保管**：正式 keystore 一旦丢失，已安装用户将无法收到应用更新。请离线备份 keystore 与密码，不要提交到仓库。
 
 ## 使用说明
 

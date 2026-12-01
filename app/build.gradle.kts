@@ -3,10 +3,21 @@ plugins {
 }
 
 // 正式签名只在配置了 keystore 时启用；未配置时 release 产出未签名包，避免误用 debug 签名发布。
-val releaseStoreFile = providers.gradleProperty("linkoReleaseStoreFile").orNull
-val releaseStorePassword = providers.gradleProperty("linkoReleaseStorePassword").orNull
-val releaseKeyAlias = providers.gradleProperty("linkoReleaseKeyAlias").orNull
-val releaseKeyPassword = providers.gradleProperty("linkoReleaseKeyPassword").orNull
+// CI 通过环境变量注入（GitHub Secrets），本地可通过 gradle.properties 中的同名属性配置。
+fun releaseValue(envName: String, propertyName: String): String? =
+    providers.environmentVariable(envName)
+        .orElse(providers.gradleProperty(propertyName))
+        .orNull
+        ?.takeIf { it.isNotBlank() }
+
+val releaseStoreFile = releaseValue("LINKO_RELEASE_STORE_FILE", "linkoReleaseStoreFile")
+val releaseStorePassword = releaseValue("LINKO_RELEASE_STORE_PASSWORD", "linkoReleaseStorePassword")
+val releaseKeyAlias = releaseValue("LINKO_RELEASE_KEY_ALIAS", "linkoReleaseKeyAlias")
+val releaseKeyPassword = releaseValue("LINKO_RELEASE_KEY_PASSWORD", "linkoReleaseKeyPassword")
+
+// 版本号可由 CI 从 git tag 注入，未注入时保持默认。
+val ciVersionCode = releaseValue("LINKO_VERSION_CODE", "linkoVersionCode")?.toIntOrNull() ?: 1
+val ciVersionName = releaseValue("LINKO_VERSION_NAME", "linkoVersionName") ?: "0.1.0"
 
 android {
     namespace = "com.cocplus.app"
@@ -21,8 +32,8 @@ android {
         applicationId = "com.cocplus.app"
         minSdk = 24
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = ciVersionCode
+        versionName = ciVersionName
     }
 
     signingConfigs {
