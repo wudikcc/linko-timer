@@ -2,6 +2,7 @@ package com.cocplus.app.data
 
 import android.content.Context
 import com.cocplus.model.RecordStatus
+import com.cocplus.model.ReminderLeads
 import com.cocplus.model.TimerCategory
 import com.cocplus.model.TimerRecord
 import com.cocplus.model.TimerSource
@@ -12,7 +13,7 @@ import com.cocplus.reminder.ReminderScheduler
 
 object ReminderSync {
 
-    private val allLeads = listOf(0, 5, 15)
+    private val allLeads = ReminderLeads.minutes
 
     fun sync(context: Context, task: AppTask, state: AppState) {
         cancel(context, task.id)

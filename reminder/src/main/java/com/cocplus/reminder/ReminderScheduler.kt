@@ -9,7 +9,6 @@ import android.content.Intent
 import android.os.Build
 import com.cocplus.model.RecordStatus
 import com.cocplus.model.TimerRecord
-import com.cocplus.record.TimerRecordRepository
 
 object ReminderScheduler {
 
@@ -57,12 +56,6 @@ object ReminderScheduler {
         record.leadTimesMinutes.forEach { lead ->
             alarmManager.cancel(pendingIntent(context, record.id, lead))
         }
-    }
-
-    fun rescheduleAll(context: Context) {
-        TimerRecordRepository(context).all()
-            .filter { it.status == RecordStatus.ACTIVE && it.reminderEnabled }
-            .forEach { schedule(context, it) }
     }
 
     private fun pendingIntent(context: Context, recordId: String, lead: Int): PendingIntent {

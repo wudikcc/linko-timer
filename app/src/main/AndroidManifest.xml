@@ -19,6 +19,17 @@
         android:resizeableActivity="true"
         android:supportsRtl="true"
         android:theme="@style/Theme.LinkoTimer">
+
+        <receiver
+            android:name=".BootReceiver"
+            android:enabled="true"
+            android:exported="true"
+            android:permission="android.permission.RECEIVE_BOOT_COMPLETED">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+
         <activity
             android:name=".MainActivity"
             android:configChanges="screenSize|screenLayout|smallestScreenSize"

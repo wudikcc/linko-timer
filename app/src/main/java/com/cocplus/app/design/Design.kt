@@ -8,6 +8,7 @@ import android.view.View
 import android.widget.TextView
 import com.cocplus.app.R
 import com.cocplus.app.data.AppState
+import com.cocplus.model.ReminderLeads
 import java.util.Calendar
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -156,9 +157,11 @@ object Design {
     fun leadText(state: AppState): String =
         if (state.reminderLead == 0) "完成时提醒" else "统一提前 ${state.reminderLead} 分钟提醒"
 
-    fun leadOptions(): Array<String> = arrayOf("完成时提醒", "提前 5 分钟提醒", "提前 15 分钟提醒")
+    fun leadOptions(): Array<String> = ReminderLeads.minutes
+        .map { if (it == 0) "完成时提醒" else "提前 $it 分钟提醒" }
+        .toTypedArray()
 
-    fun leadValues(): Array<String> = arrayOf("0", "5", "15")
+    fun leadValues(): Array<String> = ReminderLeads.minutes.map(Int::toString).toTypedArray()
 
     fun dateTimeField(timestamp: Long): String {
         val calendar = Calendar.getInstance().apply { timeInMillis = timestamp }

@@ -7,15 +7,7 @@
         <receiver
             android:name=".ReminderReceiver"
             android:exported="false" />
-        <receiver
-            android:name=".BootReceiver"
-            android:enabled="true"
-            android:exported="true"
-            android:permission="android.permission.RECEIVE_BOOT_COMPLETED">
-            <intent-filter>
-                <action android:name="android.intent.action.BOOT_COMPLETED" />
-            </intent-filter>
-        </receiver>
+        <!-- BootReceiver 已迁移到 app 模块，统一读 AppStateRepository -->
     </application>
 
 </manifest>

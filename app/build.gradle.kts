@@ -2,6 +2,12 @@ plugins {
     alias(libs.plugins.android.application)
 }
 
+// 正式签名只在配置了 keystore 时启用；未配置时 release 产出未签名包，避免误用 debug 签名发布。
+val releaseStoreFile = providers.gradleProperty("linkoReleaseStoreFile").orNull
+val releaseStorePassword = providers.gradleProperty("linkoReleaseStorePassword").orNull
+val releaseKeyAlias = providers.gradleProperty("linkoReleaseKeyAlias").orNull
+val releaseKeyPassword = providers.gradleProperty("linkoReleaseKeyPassword").orNull
+
 android {
     namespace = "com.cocplus.app"
 
@@ -17,8 +23,16 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "0.1.0"
-        ndk {
-            abiFilters += setOf("arm64-v8a", "armeabi-v7a")
+    }
+
+    signingConfigs {
+        create("release") {
+            if (releaseStoreFile != null) {
+                storeFile = file(releaseStoreFile)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
         }
     }
 
@@ -26,7 +40,9 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            signingConfig = signingConfigs.getByName("debug")
+            if (releaseStoreFile != null) {
+                signingConfig = signingConfigs.getByName("release")
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
