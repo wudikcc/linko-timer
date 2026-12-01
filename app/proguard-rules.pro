@@ -1,0 +1,4 @@
+-keepattributes *Annotation*
+-keep class com.cocplus.model.** { *; }
+-keep class com.cocplus.app.data.** { *; }
+-dontwarn kotlinx.coroutines.**

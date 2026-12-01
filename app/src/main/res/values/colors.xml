@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- ===== 基础 ===== -->
+    <color name="bg">#FF05070D</color>
+    <color name="surface">#14FFFFFF</color>
+    <color name="on_surface">#FFEEF2FB</color>
+    <color name="muted">#99E2EAFA</color>
+    <color name="accent">#FFFFC46B</color>
+    <color name="track">#1FFFFFFF</color>
+    <color name="divider">#12FFFFFF</color>
+
+    <!-- ===== 液态玻璃色板 ===== -->
+    <color name="glass_stroke">#21FFFFFF</color>
+    <color name="glass_hi">#2EFFFFFF</color>
+    <color name="glass_deep">#0A0E17</color>
+    <color name="dim">#57E2EAFA</color>
+    <color name="gold">#FFFFC46B</color>
+    <color name="gold_hi">#FFFFE0AC</color>
+    <color name="gold_deep">#FFFF9F43</color>
+    <color name="violet">#FF9C8CFF</color>
+    <color name="violet_hi">#FFBDB1FF</color>
+    <color name="mint">#FF5FE3C0</color>
+    <color name="sky">#FF7CC7FF</color>
+    <color name="rose">#FFFF7C90</color>
+    <color name="nav_active_text">#FF261704</color>
+
+    <!-- ===== 开状态色（MaterialSwitch） ===== -->
+    <color name="switch_track_on">#FFFFC46B</color>
+    <color name="switch_track_off">#24FFFFFF</color>
+    <color name="switch_thumb_on">#FFFFFFFF</color>
+    <color name="switch_thumb_off">#FFC8D2E4</color>
+</resources>

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item name="custom_option_label" type="id" />
+    <item name="custom_option_check" type="id" />
+</resources>

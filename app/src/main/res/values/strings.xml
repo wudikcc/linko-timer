@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">临刻</string>
+    <string name="home_subtitle">游戏升级计时 · 到点不错过</string>
+    <string name="timer_count">计时中 · %1$d</string>
+    <string name="no_active_timers">暂无进行中的计时\n点击「新增」手动添加，或导入村庄 JSON</string>
+    <string name="all_records">全部记录</string>
+    <string name="reminders">提醒</string>
+    <string name="reminders_subtitle">为进行中的计时设置到点提醒</string>
+    <string name="reminder_summary">已开启 %1$d 个提醒</string>
+    <string name="no_reminders">暂无进行中的计时，先去首页添加吧</string>
+    <string name="reminder_on">到点提醒已开启</string>
+    <string name="reminder_off">到点提醒已关闭</string>
+    <string name="mine">我的</string>
+    <string name="mine_subtitle">工具与设置</string>
+    <string name="version">版本 0.1.0</string>
+    <string name="back">返回</string>
+    <string name="unknown_name">未命名计时</string>
+    <string name="records">升级记录</string>
+    <string name="manual_add">新增</string>
+    <string name="manual_add_title">手动新增计时</string>
+    <string name="save">保存</string>
+    <string name="saved">已保存</string>
+    <string name="deleted">已删除</string>
+    <string name="invalid_duration">时长格式无效，例如 5小时7分钟</string>
+    <string name="no_records">暂无记录，可导入村庄 JSON 或手动新增。</string>
+
+    <!-- 桌面组件：下一个完成 + 待收 -->
+    <string name="widget_next_completion_label">下一个完成</string>
+    <string name="widget_next_completion_desc">显示下一个完成的升级倒计时，以及已完成待收取的项数</string>
+    <string name="widget_state">计时状态</string>
+    <string name="widget_countdown_format" formatted="false">剩余 %s</string>
+    <string name="widget_placeholder_name">大本营 Lv.11</string>
+    <string name="widget_placeholder_countdown">02:13:45</string>
+    <string name="widget_placeholder_time">今天 21:40</string>
+    <string name="widget_preview_countdown">剩余 02:13:45</string>
+    <string name="widget_pending_label">已完成待收 · %1$s</string>
+    <string name="widget_pending_primary">%1$d 项已完成待收</string>
+    <string name="widget_pending_secondary">最早完成于 %1$s%2$s</string>
+    <string name="widget_pending_badge">待收 %1$d</string>
+    <string name="widget_upcoming_label">下一个完成 · %1$s</string>
+    <string name="widget_next_suffix"> · 下一个 %1$s</string>
+    <string name="widget_level_prefix">Lv.%1$d→%2$d · </string>
+    <string name="widget_empty_label">暂无计时 · %1$s</string>
+    <string name="widget_empty_primary">点此导入村庄 JSON</string>
+    <string name="widget_empty_secondary">在游戏设置里导出后粘贴</string>
+    <string name="widget_freshness">数据 %1$s</string>
+    <string name="widget_no_snapshot">尚未导入村庄数据</string>
+    <string name="widget_age_now">刚刚</string>
+    <string name="widget_age_minutes">%1$d 分钟前</string>
+    <string name="widget_age_hours">%1$d 小时前</string>
+    <string name="widget_age_days">%1$d 天前</string>
+    <string name="widget_name_untitled">未命名计时</string>
+
+    <!-- 关于与合规声明 -->
+    <string name="about_title">关于临刻</string>
+    <string name="about_subtitle">版本 0.1.0 · 非官方粉丝工具</string>
+    <string name="disclaimer_full">本应用为非官方粉丝工具，与 Supercell 无关联、未获其背书。升级数据整理自公开社区数据，并已按游戏内实际数值尽力核对；游戏名称、图标及相关素材权利归原权利人所有。数据可能随游戏版本更新存在偏差，欢迎反馈。</string>
+    <string name="disclaimer_short">非官方粉丝工具 · 数据整理自公开社区数据，已尽力核对</string>
+</resources>

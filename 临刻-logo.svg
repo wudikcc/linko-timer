@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-labelledby="title desc">
+  <title id="title">临刻 Logo</title>
+  <desc id="desc">琥珀金色的开放计时圆环与 L 形指针，象征时刻将临。</desc>
+  <defs>
+    <linearGradient id="bg" x1="72" y1="48" x2="440" y2="464" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#171D2A"/>
+      <stop offset="1" stop-color="#080B12"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="154" y1="132" x2="366" y2="380" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FFE0AC"/>
+      <stop offset="0.48" stop-color="#FFC46B"/>
+      <stop offset="1" stop-color="#FF9F43"/>
+    </linearGradient>
+  </defs>
+
+  <rect x="16" y="16" width="480" height="480" rx="112" fill="url(#bg)"/>
+  <rect x="17" y="17" width="478" height="478" rx="111" fill="none" stroke="#FFFFFF" stroke-opacity="0.1" stroke-width="2"/>
+
+  <g fill="none" stroke="url(#gold)" stroke-width="22" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="256" cy="256" r="124" stroke-dasharray="690 89" transform="rotate(-45 256 256)"/>
+    <path d="M256 256 V184 M256 256 H312"/>
+  </g>
+
+  <circle cx="366" cy="146" r="10" fill="#FFC46B"/>
+</svg>
