@@ -32,6 +32,7 @@ import com.cocplus.app.data.GROUP_ARMY
 import com.cocplus.app.data.GROUP_BUILDING
 import com.cocplus.app.data.ReminderSync
 import com.cocplus.app.data.UpgradeCatalog
+import com.cocplus.app.data.completedTasks
 import com.cocplus.app.data.isPending
 import com.cocplus.app.data.pendingTasks
 import com.cocplus.app.data.UpgradeDetail
@@ -89,6 +90,7 @@ import com.cocplus.jsonimport.VillageEntity
         val account = repo.currentAccount()
         val now = System.currentTimeMillis()
         val ongoingTasks = account.pendingTasks(now)
+        val completedTasks = account.completedTasks(now)
         var any = false
         list.addView(Components.groupTitle(context, "账号切换"))
         list.addView(
@@ -106,6 +108,23 @@ import com.cocplus.jsonimport.VillageEntity
                 topMargin = Design.dp(context, 10f)
             },
         )
+        if (completedTasks.isNotEmpty()) {
+            any = true
+            list.addView(
+                Components.groupTitle(context, "已完成"),
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    topMargin = Design.dp(context, 6f)
+                },
+            )
+            completedTasks.forEach { task ->
+                list.addView(
+                    completedTaskRow(task),
+                    LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                        topMargin = Design.dp(context, 10f)
+                    },
+                )
+            }
+        }
         listOf(GROUP_BUILDING, GROUP_ARMY).forEach { group ->
             val items = ongoingTasks.filter { it.group == group }
             if (items.isEmpty()) return@forEach
@@ -257,6 +276,65 @@ import com.cocplus.jsonimport.VillageEntity
         )
         addView(taskSwitch(task, "46"))
     }
+
+    /** 已完成任务：只展示名称、等级与完成时间，不提供提醒开关，记录保留到下次导入 JSON。 */
+    internal fun AppRootView.completedTaskRow(task: AppTask): View = LinearLayout(context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        background = Components.glass(context, 19f)
+        setPadding(Design.dp(context, 15f), Design.dp(context, 13f), Design.dp(context, 15f), Design.dp(context, 13f))
+        addView(taskIconBox(task, 38f, 30f, 12f))
+        val parts = taskDisplayParts(task)
+        addView(
+            LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_VERTICAL
+                addView(
+                    Design.text(context, parts.name, 13f, Color.parseColor("#FFEEF2FB"), bold = true).apply {
+                        maxLines = 1
+                        ellipsize = TextUtils.TruncateAt.END
+                    },
+                )
+                addView(
+                    LinearLayout(context).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                        if (parts.levelRange.isNotEmpty()) {
+                            addView(Design.text(context, parts.levelRange, 10.5f, Color.parseColor("#FFE0AC"), bold = true))
+                        }
+                        addView(
+                            Components.chip(context, "已完成", mint = true, small = true),
+                            LinearLayout.LayoutParams(
+                                ViewGroup.LayoutParams.WRAP_CONTENT,
+                                ViewGroup.LayoutParams.WRAP_CONTENT,
+                            ).apply { leftMargin = if (parts.levelRange.isNotEmpty()) Design.dp(context, 6f) else 0 },
+                        )
+                    },
+                    LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ).apply { topMargin = Design.dp(context, 4f) },
+                )
+            },
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                setMargins(Design.dp(context, 12f), 0, Design.dp(context, 8f), 0)
+            },
+        )
+        addView(
+            Design.text(
+                context,
+                Design.formatEnd(task.endAtMillis),
+                12f,
+                Color.parseColor("#99E2EAFA"),
+                monospace = true,
+            ).apply { gravity = Gravity.END },
+            LinearLayout.LayoutParams(
+                Design.dp(context, 114f),
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ).apply { rightMargin = Design.dp(context, 10f) },
+        )
+    }
+
     internal fun AppRootView.addTabletTimerContent(container: LinearLayout) {
         container.addView(
             LinearLayout(context).apply {
@@ -316,6 +394,7 @@ import com.cocplus.jsonimport.VillageEntity
         val grid = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         val account = repo.currentAccount()
         val ongoingTasks = account.pendingTasks()
+        val completedTasks = account.completedTasks()
         grid.addView(Components.groupTitle(context, "账号切换", tablet = true))
         grid.addView(
             LinearLayout(context).apply {
@@ -332,6 +411,37 @@ import com.cocplus.jsonimport.VillageEntity
                 topMargin = Design.dp(context, 10f)
             },
         )
+        if (completedTasks.isNotEmpty()) {
+            grid.addView(
+                Components.groupTitle(context, "已完成", tablet = true),
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    topMargin = Design.dp(context, 6f)
+                },
+            )
+            var index = 0
+            while (index < completedTasks.size) {
+                val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+                row.addView(
+                    completedTaskCard(completedTasks[index]),
+                    LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
+                )
+                val second = completedTasks.getOrNull(index + 1)
+                if (second != null) {
+                    row.addView(
+                        completedTaskCard(second),
+                        LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                            setMargins(Design.dp(context, 10f), 0, 0, 0)
+                        },
+                    )
+                } else {
+                    row.addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
+                }
+                grid.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    topMargin = Design.dp(context, 9f)
+                })
+                index += 2
+            }
+        }
         listOf(GROUP_BUILDING, GROUP_ARMY).forEach { group ->
             val items = ongoingTasks.filter { it.group == group }
             if (items.isEmpty()) return@forEach
@@ -365,7 +475,7 @@ import com.cocplus.jsonimport.VillageEntity
                 index += 2
             }
         }
-        if (ongoingTasks.isEmpty()) {
+        if (ongoingTasks.isEmpty() && completedTasks.isEmpty()) {
             grid.addView(emptyState("tablet"), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 topMargin = Design.dp(context, 10f)
             })
@@ -464,6 +574,64 @@ import com.cocplus.jsonimport.VillageEntity
             },
         )
     }
+
+    internal fun AppRootView.completedTaskCard(task: AppTask): View = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        background = Components.glass(context, 15f)
+        setPadding(Design.dp(context, 12f), Design.dp(context, 10f), Design.dp(context, 12f), Design.dp(context, 10f))
+        val parts = taskDisplayParts(task)
+        addView(
+            LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                addView(taskIconBox(task, 28f, 24f, 10f))
+                addView(
+                    LinearLayout(context).apply {
+                        orientation = LinearLayout.VERTICAL
+                        addView(
+                            Design.text(context, parts.name, 12f, Color.parseColor("#FFEEF2FB"), bold = true).apply {
+                                maxLines = 1
+                                ellipsize = TextUtils.TruncateAt.END
+                            },
+                        )
+                        addView(
+                            Components.chip(context, "已完成", mint = true, small = true),
+                            LinearLayout.LayoutParams(
+                                ViewGroup.LayoutParams.WRAP_CONTENT,
+                                ViewGroup.LayoutParams.WRAP_CONTENT,
+                            ).apply { topMargin = Design.dp(context, 3f) },
+                        )
+                    },
+                    LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                        setMargins(Design.dp(context, 8f), 0, Design.dp(context, 8f), 0)
+                    },
+                )
+            },
+        )
+        addView(
+            LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.BOTTOM
+                if (parts.levelRange.isNotEmpty()) {
+                    addView(
+                        Design.text(context, parts.levelRange, 10.5f, Color.parseColor("#FFE0AC"), bold = true).apply {
+                            maxLines = 1
+                        },
+                    )
+                }
+                addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
+                addView(
+                    Design.text(context, Design.formatEnd(task.endAtMillis), 13f, Color.parseColor("#99E2EAFA"), bold = true, monospace = true).apply {
+                        maxLines = 1
+                    },
+                )
+            },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = Design.dp(context, 8f)
+            },
+        )
+    }
+
     internal fun AppRootView.cocPackage(): String? {
         val pm = context.packageManager
         return listOf("com.tencent.tmgp.supercell.clashofclans", "com.supercell.clashofclans")

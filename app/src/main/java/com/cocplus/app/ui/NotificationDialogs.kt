@@ -93,6 +93,37 @@ class NotificationDialogs(
         }
         root.addView(row)
 
+        val serviceOn = com.cocplus.reminder.ReminderForegroundService.isRunning
+        val serviceRow = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = Components.glass(activity, 16f)
+            setPadding(Design.dp(activity, 14f), Design.dp(activity, 12f), Design.dp(activity, 14f), Design.dp(activity, 12f))
+            addView(
+                LinearLayout(activity).apply {
+                    orientation = LinearLayout.VERTICAL
+                    addView(Design.text(activity, "后台计时", 13f, Color.parseColor("#FFEEF2FB"), bold = true))
+                    addView(
+                        Design.text(
+                            activity,
+                            if (serviceOn) "前台服务运行中 · 不依赖系统闹钟，会增加耗电" else "有进行中的提醒时自动开启",
+                            11f,
+                            Color.parseColor("#57E2EAFA"),
+                        ).apply {
+                            (layoutParams as? LinearLayout.LayoutParams)?.setMargins(0, Design.dp(activity, 5f), 0, 0)
+                        },
+                    )
+                },
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
+            )
+        }
+        root.addView(
+            serviceRow,
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = Design.dp(activity, 10f)
+            },
+        )
+
         val leadCard = sectionCard("统一提醒时间", "clock")
         root.addView(
             leadCard,

@@ -24,6 +24,11 @@ fun AppTask.isPending(nowMillis: Long = System.currentTimeMillis()): Boolean = e
 fun AppAccount.pendingTasks(nowMillis: Long = System.currentTimeMillis()): List<AppTask> =
     tasks.filter { it.isPending(nowMillis) }
 
+/** 结束时间已到的任务；最近完成的排在前面。重新导入 JSON 会替换任务列表，从而清空这里的内容。 */
+fun AppAccount.completedTasks(nowMillis: Long = System.currentTimeMillis()): List<AppTask> =
+    tasks.filter { !it.isPending(nowMillis) }
+        .sortedByDescending { it.endAtMillis }
+
 data class AppAccount(
     val id: String,
     var name: String,
