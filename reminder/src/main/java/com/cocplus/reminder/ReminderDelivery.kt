@@ -7,12 +7,16 @@ import com.cocplus.model.RecordStatus
 import com.cocplus.model.TimerRecord
 
 /**
- * 统一的通知发出逻辑。不依赖 AlarmManager：正常到点由前台计时服务触发，
- * 应用重启/重新排程时对刚到期但还没发出的提醒做一次补发。
+ * 统一的通知发出逻辑。闹钟到点由 [ReminderReceiver] 调用；
+ * 开机、改系统时间、升级安装后由 [ReminderScheduler.catchUpMissed] 对刚到期
+ * 但没发出的提醒做一次补发，补发同样走这里的去重表，不会重复打扰。
  */
 object ReminderDelivery {
 
     const val CATCH_UP_WINDOW_MS = 30 * 60_000L
+
+    /** 闹钟提前几毫秒触发时仍然照发，避免被去重逻辑误判为「还没到点」。 */
+    private const val EARLY_TOLERANCE_MS = 5_000L
 
     private const val PREFS_NAME = "coc_plus_reminder_delivery"
     private const val KEY_DELIVERED = "delivered"
@@ -32,7 +36,8 @@ object ReminderDelivery {
         if (QuietHoursPolicy.shouldSuppress(quietHours, scheduledAt, receivedAt)) return false
 
         if (dedupe) {
-            if (receivedAt < scheduledAt || receivedAt - scheduledAt > CATCH_UP_WINDOW_MS) return false
+            if (receivedAt < scheduledAt - EARLY_TOLERANCE_MS) return false
+            if (receivedAt - scheduledAt > CATCH_UP_WINDOW_MS) return false
             val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             val key = "${record.id}|$lead|$scheduledAt"
             val existing = prefs.getStringSet(KEY_DELIVERED, emptySet()).orEmpty()

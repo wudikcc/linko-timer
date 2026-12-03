@@ -9,7 +9,8 @@
 - **JSON 导入**：在游戏设置中复制村庄 JSON，App 内点导入按钮读取剪贴板，解析后清除旧记录并重建计时。
 - **精确计时**：根据导出时刻 `timestamp` 和条目剩余秒数 `timer` 计算结束时间：`结束时间 = (timestamp + timer) × 1000`。
 - **升级记录**：按账号管理计时任务，记录名称、分类、时长、结束时间、状态、提醒开关与提前提醒分钟数。
-- **系统提醒**：不使用系统闹钟权限，改为常驻前台服务在后台轮询计时，到点通过 `NotificationManager` 在通知栏发出通知；支持提前提醒、免打扰时间段和开机后自动恢复。前台服务会常驻一条通知并增加耗电。
+- **系统提醒**：每个「任务 × 提前量」在系统里排一个一次性精确闹钟（`setExactAndAllowWhileIdle`），到点由 `BroadcastReceiver` 直接发通知。不常驻后台、不留常驻通知、不持唤醒锁，只在到点那一刻唤醒几十毫秒；支持提前提醒、免打扰时间段，开机/改系统时间/应用升级后自动重排并补发错过的提醒。
+- **准时前提**：需要系统允许后台运行（国产 ROM 的「允许后台运行 / 自启动」白名单）。部分 ROM 在进程被冻结时会丢弃闹钟广播，加白名单后恢复正常。
 - **桌面小组件**：显示下一次完成的升级计时。
 - **多账号**：可为不同游戏账号分别保存计时任务和村庄数据。
 - **响应式界面**：代码构建 View + Material 组件，手机与平板分别适配导航布局。
@@ -22,7 +23,7 @@
 | 构建 | Gradle 9.2.1（Gradle Kotlin DSL）、Android Gradle Plugin 9.0.1 |
 | UI | 代码构建 View + Material Components、RecyclerView |
 | 存储 | SharedPreferences（JSON 持久化） |
-| 提醒 | 前台 Service（轮询计时）、NotificationManager、BootReceiver |
+| 提醒 | AlarmManager（一次性精确闹钟）、NotificationManager、BroadcastReceiver |
 | 异步 | Kotlin Coroutines |
 | minSdk / targetSdk | 24 / 36 |
 | 测试 | JUnit 4 |
@@ -82,36 +83,6 @@ python branding/gen_icons.py --preview   # 重新生成全部图标并导出 bra
 > 注意：`release` 构建类型开启了代码压缩与资源缩减，但默认不设置签名配置，产出的是未签名包。正式发布需配置四项签名参数，Gradle 会自动启用正式签名：
 > - 本地构建：在 `gradle.properties` 中配置 `linkoReleaseStoreFile`、`linkoReleaseStorePassword`、`linkoReleaseKeyAlias`、`linkoReleaseKeyPassword`。
 > - CI 发布：通过同名环境变量 `LINKO_RELEASE_STORE_FILE`、`LINKO_RELEASE_STORE_PASSWORD`、`LINKO_RELEASE_KEY_ALIAS`、`LINKO_RELEASE_KEY_PASSWORD` 注入。
-
-## 自动发布
-
-推送 `v*` 格式的 tag 会自动触发 GitHub Actions，构建签名后的 Release APK 并创建 GitHub Release。
-
-**首次配置**：在仓库 **Settings → Secrets and variables → Actions → New repository secret** 中添加四项：
-
-| Secret | 说明 |
-| --- | --- |
-| `LINKO_RELEASE_KEYSTORE_BASE64` | 正式 keystore 文件的 base64 编码（单行） |
-| `LINKO_RELEASE_STORE_PASSWORD` | keystore 密码 |
-| `LINKO_RELEASE_KEY_PASSWORD` | 密钥密码 |
-| `LINKO_RELEASE_KEY_ALIAS` | 密钥别名 |
-
-**发布步骤**：
-
-```bash
-# 1. 确保改动已推送
-git push origin main
-
-# 2. 打 tag 并推送（tag 格式必须为 v主版本.次版本.补丁）
-git tag v0.1.0
-git push origin v0.1.0
-```
-
-tag `v0.1.0` 会生成 `versionName=0.1.0`、`versionCode=1000`；版本号按 `主版本 × 1000000 + 次版本 × 1000 + 补丁` 计算，无需手动改 `build.gradle.kts`。
-
-工作流会校验四项 Secret 是否齐全、校验 APK 是否带有签名条目，任一失败都会中止发布。
-
-> **密钥保管**：正式 keystore 一旦丢失，已安装用户将无法收到应用更新。请离线备份 keystore 与密码，不要提交到仓库。
 
 ## 使用说明
 

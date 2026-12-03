@@ -539,7 +539,7 @@ import com.cocplus.jsonimport.VillageEntity
                 val badge = buildString {
                     if (item.level > 0) append("Lv.${item.level}")
                     if (item.count > 1) append(if (isEmpty()) "×${item.count}" else " · ×${item.count}")
-                    if (isEmpty()) append("—")
+                    if (isEmpty()) append("×${item.count}")
                 }
                 addView(
                     Design.text(context, badge, 9.5f, Color.parseColor("#FFFFC46B"), bold = true).apply {

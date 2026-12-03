@@ -93,8 +93,8 @@ class NotificationDialogs(
         }
         root.addView(row)
 
-        val serviceOn = com.cocplus.reminder.ReminderForegroundService.isRunning
-        val serviceRow = LinearLayout(activity).apply {
+        val exactOn = com.cocplus.reminder.ReminderScheduler.canScheduleExact(activity)
+        val exactRow = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             background = Components.glass(activity, 16f)
@@ -102,11 +102,15 @@ class NotificationDialogs(
             addView(
                 LinearLayout(activity).apply {
                     orientation = LinearLayout.VERTICAL
-                    addView(Design.text(activity, "后台计时", 13f, Color.parseColor("#FFEEF2FB"), bold = true))
+                    addView(Design.text(activity, "精确提醒", 13f, Color.parseColor("#FFEEF2FB"), bold = true))
                     addView(
                         Design.text(
                             activity,
-                            if (serviceOn) "前台服务运行中 · 不依赖系统闹钟，会增加耗电" else "有进行中的提醒时自动开启",
+                            if (exactOn) {
+                                "由系统在到点瞬间唤醒，平时不后台运行、无常驻通知"
+                            } else {
+                                "未授权 · 提醒可能延迟，点此前往系统设置开启"
+                            },
                             11f,
                             Color.parseColor("#57E2EAFA"),
                         ).apply {
@@ -116,9 +120,14 @@ class NotificationDialogs(
                 },
                 LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
             )
+            if (!exactOn) {
+                setOnClickListener {
+                    com.cocplus.reminder.ReminderScheduler.requestExactAlarmPermission(activity)
+                }
+            }
         }
         root.addView(
-            serviceRow,
+            exactRow,
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 topMargin = Design.dp(activity, 10f)
             },

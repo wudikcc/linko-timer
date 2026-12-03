@@ -59,6 +59,8 @@ object ReminderSync {
         state.accounts.forEach { account ->
             account.tasks.forEach { task -> sync(context, task, state) }
         }
+        // 关机、改时间、升级安装期间错过的提醒补一条，去重表保证不会重复打扰
+        ReminderScheduler.catchUpMissed(context)
     }
 
     private fun toRecord(task: AppTask, state: AppState): TimerRecord = TimerRecord(
