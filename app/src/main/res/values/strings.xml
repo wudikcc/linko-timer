@@ -27,13 +27,10 @@
 
     <!-- 桌面组件：下一个完成 + 待收 -->
     <string name="widget_next_completion_label">下一个完成</string>
-    <string name="widget_next_completion_desc">显示下一个完成的升级倒计时，以及已完成待收取的项数</string>
+    <string name="widget_next_completion_desc">显示下一个完成的升级截止时间，以及已完成待收取的项数</string>
     <string name="widget_state">计时状态</string>
-    <string name="widget_countdown_format" formatted="false">剩余 %s</string>
     <string name="widget_placeholder_name">大本营 Lv.11</string>
-    <string name="widget_placeholder_countdown">02:13:45</string>
     <string name="widget_placeholder_time">今天 21:40</string>
-    <string name="widget_preview_countdown">剩余 02:13:45</string>
     <string name="widget_pending_label">已完成待收 · %1$s</string>
     <string name="widget_pending_primary">%1$d 项已完成待收</string>
     <string name="widget_pending_secondary">最早完成于 %1$s%2$s</string>

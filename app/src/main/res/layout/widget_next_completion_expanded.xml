@@ -66,37 +66,16 @@
             android:textStyle="bold"
             android:text="@string/widget_placeholder_name" />
 
-        <LinearLayout
+        <TextView
+            android:id="@+id/widget_secondary"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
-            android:orientation="horizontal"
-            android:gravity="center_vertical">
-
-            <Chronometer
-                android:id="@+id/widget_countdown"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:countDown="true"
-                android:format="@string/widget_countdown_format"
-                android:singleLine="true"
-                android:typeface="monospace"
-                android:textColor="@color/gold"
-                android:textSize="15sp"
-                android:text="@string/widget_placeholder_countdown" />
-
-            <TextView
-                android:id="@+id/widget_secondary"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:layout_marginStart="8dp"
-                android:singleLine="true"
-                android:ellipsize="end"
-                android:textColor="@color/muted"
-                android:textSize="11sp"
-                android:text="@string/widget_placeholder_time" />
-        </LinearLayout>
+            android:singleLine="true"
+            android:ellipsize="end"
+            android:textColor="@color/muted"
+            android:textSize="11sp"
+            android:text="@string/widget_placeholder_time" />
 
         <ProgressBar
             android:id="@+id/widget_progress"

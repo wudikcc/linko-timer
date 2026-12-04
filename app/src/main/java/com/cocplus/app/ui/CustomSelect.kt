@@ -34,8 +34,8 @@ class CustomSelect(
         background = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = Design.dp(context, 12f).toFloat()
-            setColor(Color.parseColor("#8C050C17"))
-            setStroke(Design.dp(context, 1f), Color.parseColor("#21FFFFFF"))
+            setColor(Color.parseColor("#E6080F1A"))
+            setStroke(Design.dp(context, 1f), Color.parseColor("#3DFFFFFF"))
         }
         setPadding(Design.dp(context, 12f), Design.dp(context, 10f), Design.dp(context, 12f), Design.dp(context, 10f))
         isClickable = true
@@ -111,7 +111,19 @@ class CustomSelect(
         if (expanded) return
         val list = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            background = Components.glass(context, 14f, gold = true)
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = Design.dp(context, 14f).toFloat()
+                setColors(
+                    intArrayOf(
+                        Color.parseColor("#F21B2230"),
+                        Color.parseColor("#EE0A0F1A"),
+                        Color.parseColor("#EB080D15"),
+                    ),
+                )
+                orientation = GradientDrawable.Orientation.TL_BR
+                setStroke(Design.dp(context, 1f), Color.parseColor("#66FFC46B"))
+            }
             setPadding(Design.dp(context, 6f), Design.dp(context, 6f), Design.dp(context, 6f), Design.dp(context, 6f))
             elevation = Design.dp(context, 16f).toFloat()
         }

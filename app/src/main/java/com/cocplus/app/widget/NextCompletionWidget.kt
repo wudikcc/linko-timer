@@ -9,7 +9,6 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
-import android.os.SystemClock
 import android.view.View
 import android.widget.RemoteViews
 import com.cocplus.app.MainActivity
@@ -88,15 +87,6 @@ class NextCompletionWidget : AppWidgetProvider() {
             setTextViewText(R.id.widget_badge, data.badge)
             setTextColor(R.id.widget_badge, data.badgeColor)
             setViewVisibility(R.id.widget_badge, if (data.badge.isEmpty()) View.GONE else View.VISIBLE)
-            setViewVisibility(R.id.widget_countdown, if (data.showCountdown) View.VISIBLE else View.GONE)
-            if (data.showCountdown) {
-                setChronometer(
-                    R.id.widget_countdown,
-                    SystemClock.elapsedRealtime() + data.remainingMillis,
-                    context.getString(R.string.widget_countdown_format),
-                    true,
-                )
-            }
             if (expanded) {
                 setTextViewText(R.id.widget_label, data.label)
                 setTextViewText(R.id.widget_freshness, data.freshness)
@@ -165,8 +155,6 @@ class NextCompletionWidget : AppWidgetProvider() {
                 badgeColor = context.getColor(R.color.gold),
                 primaryColor = context.getColor(R.color.on_surface),
                 dotRes = R.drawable.widget_bar_gold,
-                remainingMillis = next.endAtMillis - now,
-                showCountdown = true,
                 showProgress = durationMillis > 0,
                 progress = progress,
                 freshness = freshness,
@@ -258,8 +246,6 @@ class NextCompletionWidget : AppWidgetProvider() {
         val primaryColor: Int,
         val dotRes: Int,
         val freshness: String,
-        val remainingMillis: Long = 0L,
-        val showCountdown: Boolean = false,
         val showProgress: Boolean = false,
         val progress: Int = 0,
         val openImport: Boolean = false,
