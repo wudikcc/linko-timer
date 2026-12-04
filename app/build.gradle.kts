@@ -16,8 +16,8 @@ val releaseKeyAlias = releaseValue("LINKO_RELEASE_KEY_ALIAS", "linkoReleaseKeyAl
 val releaseKeyPassword = releaseValue("LINKO_RELEASE_KEY_PASSWORD", "linkoReleaseKeyPassword")
 
 // 版本号可由 CI 从 git tag 注入，未注入时保持默认。
-val ciVersionCode = releaseValue("LINKO_VERSION_CODE", "linkoVersionCode")?.toIntOrNull() ?: 1
-val ciVersionName = releaseValue("LINKO_VERSION_NAME", "linkoVersionName") ?: "0.1.0"
+val ciVersionCode = releaseValue("LINKO_VERSION_CODE", "linkoVersionCode")?.toIntOrNull() ?: 2
+val ciVersionName = releaseValue("LINKO_VERSION_NAME", "linkoVersionName") ?: "0.2.1"
 
 android {
     namespace = "com.cocplus.app"
