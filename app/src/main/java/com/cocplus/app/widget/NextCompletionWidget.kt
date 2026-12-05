@@ -150,7 +150,7 @@ class NextCompletionWidget : AppWidgetProvider() {
             return WidgetData(
                 label = context.getString(R.string.widget_upcoming_label, account.name),
                 primary = displayName(context, next),
-                secondary = level + Design.formatEnd(next.endAtMillis),
+                secondary = level,
                 badge = Design.formatEnd(next.endAtMillis),
                 badgeColor = context.getColor(R.color.gold),
                 primaryColor = context.getColor(R.color.on_surface),

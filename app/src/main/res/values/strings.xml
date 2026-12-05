@@ -31,13 +31,14 @@
     <string name="widget_state">计时状态</string>
     <string name="widget_placeholder_name">大本营 Lv.11</string>
     <string name="widget_placeholder_time">今天 21:40</string>
+    <string name="widget_placeholder_level">Lv.12→13</string>
     <string name="widget_pending_label">已完成待收 · %1$s</string>
     <string name="widget_pending_primary">%1$d 项已完成待收</string>
     <string name="widget_pending_secondary">最早完成于 %1$s%2$s</string>
     <string name="widget_pending_badge">待收 %1$d</string>
     <string name="widget_upcoming_label">下一个完成 · %1$s</string>
     <string name="widget_next_suffix"> · 下一个 %1$s</string>
-    <string name="widget_level_prefix">Lv.%1$d→%2$d · </string>
+    <string name="widget_level_prefix">Lv.%1$d→%2$d</string>
     <string name="widget_empty_label">暂无计时 · %1$s</string>
     <string name="widget_empty_primary">点此导入村庄 JSON</string>
     <string name="widget_empty_secondary">在游戏设置里导出后粘贴</string>

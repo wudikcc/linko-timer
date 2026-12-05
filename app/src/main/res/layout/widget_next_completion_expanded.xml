@@ -75,7 +75,7 @@
             android:ellipsize="end"
             android:textColor="@color/muted"
             android:textSize="11sp"
-            android:text="@string/widget_placeholder_time" />
+            android:text="@string/widget_placeholder_level" />
 
         <ProgressBar
             android:id="@+id/widget_progress"
