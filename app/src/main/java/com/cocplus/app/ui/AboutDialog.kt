@@ -38,7 +38,7 @@ class AboutDialog(
         if (host.isShowing()) return
         val (dialog, root) = host.createDialog(
             activity.getString(R.string.about_title),
-            activity.getString(R.string.about_subtitle),
+            activity.getString(R.string.about_subtitle, Design.versionName(activity)),
             440f,
         )
         root.addView(

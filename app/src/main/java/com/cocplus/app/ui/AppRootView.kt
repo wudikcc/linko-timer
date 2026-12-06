@@ -682,7 +682,7 @@ class AppRootView @JvmOverloads constructor(
                         gravity = Gravity.CENTER_VERTICAL
                         addView(Design.text(context, "非官方粉丝工具", 10.5f, Color.parseColor("#99E2EAFA")))
                         addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
-                        addView(Components.chip(context, "V0.2.1", small = true))
+                        addView(Components.chip(context, "V" + Design.versionName(context), small = true))
                     },
                 )
                 addView(

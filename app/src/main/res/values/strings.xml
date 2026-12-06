@@ -13,7 +13,7 @@
     <string name="reminder_off">到点提醒已关闭</string>
     <string name="mine">我的</string>
     <string name="mine_subtitle">工具与设置</string>
-    <string name="version">版本 0.2.1</string>
+    <string name="version">版本 %1$s</string>
     <string name="back">返回</string>
     <string name="unknown_name">未命名计时</string>
     <string name="records">升级记录</string>
@@ -52,7 +52,7 @@
 
     <!-- 关于与合规声明 -->
     <string name="about_title">关于临刻</string>
-    <string name="about_subtitle">版本 0.2.1 · 非官方粉丝工具</string>
+    <string name="about_subtitle">版本 %1$s · 非官方粉丝工具</string>
     <string name="disclaimer_full">本应用为非官方粉丝工具，与 Supercell 无关联、未获其背书。升级数据整理自公开社区数据，并已按游戏内实际数值尽力核对；游戏名称、图标及相关素材权利归原权利人所有。数据可能随游戏版本更新存在偏差，欢迎反馈。</string>
     <string name="disclaimer_short">非官方粉丝工具 · 数据整理自公开社区数据，已尽力核对</string>
 </resources>

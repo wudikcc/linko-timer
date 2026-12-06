@@ -1,8 +1,10 @@
 package com.cocplus.app.design
 
 import android.content.Context
+import android.content.pm.PackageManager
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.os.Build
 import android.util.TypedValue
 import android.view.View
 import android.widget.TextView
@@ -14,6 +16,18 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 object Design {
+
+    /** 从安装包读取 versionName，打包时注入的版本号会自动显示，无需手改字符串。 */
+    fun versionName(context: Context): String = runCatching {
+        val manager = context.packageManager
+        val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            manager.getPackageInfo(context.packageName, PackageManager.PackageInfoFlags.of(0L))
+        } else {
+            @Suppress("DEPRECATION")
+            manager.getPackageInfo(context.packageName, 0)
+        }
+        info.versionName.orEmpty()
+    }.getOrDefault("")
 
     fun dp(context: Context, value: Float): Int =
         TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value, context.resources.displayMetrics).roundToInt()
