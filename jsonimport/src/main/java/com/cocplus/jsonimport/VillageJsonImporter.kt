@@ -262,6 +262,7 @@ class VillageJsonImporter {
             "spells" to "法术",
             "equipment" to "装备",
             "helpers" to "助手",
+            "guardians" to "守护者",
             "decos" to "装饰",
             "obstacles" to "障碍物",
         )

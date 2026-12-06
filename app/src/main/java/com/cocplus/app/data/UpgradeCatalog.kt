@@ -12,28 +12,21 @@ import java.util.Locale
  *
  * 数据来源只记录在代码资源中，不向 APP 用户展示：
  * - `app/src/main/assets/upgrade_catalog.json` 的 `sources` 字段保存完整来源、URL、
- *   资源版本指纹、许可说明与生成日期。
- * - 主数据：https://github.com/Xayz-X/ClashOfClans/tree/main/assets
- *   使用 `buildings.json`、`characters.json`、`heroes.json`、`equipment.json`、
- *   `spells.json`、`pets.json`、`texts_EN.json`。
- * - dataId → 英文显示名映射：
- *   https://gist.github.com/rahulkhatri137/a8449943df45100c5f1e1359cd9ec67a
+ *   资源版本指纹与生成日期，由 `tools/build_upgrade_catalog.py` 生成。
+ * - 主数据：https://github.com/ClashKingInc/ClashKingAssets/tree/main/assets/static_data
+ *   使用 `buildings.json`、`traps.json`、`troops.json`、`spells.json`、`heroes.json`、
+ *   `pets.json`、`equipment.json`、`helpers.json`、`guardians.json`。
+ *   该目录由社区从 Supercell 客户端静态数据整理，含逐级费用、时间、大本营与
+ *   功能建筑门槛，覆盖 TH19（2026-11）版本；游戏资产归原权利方。
+ * - dataId 归一化：建筑/陷阱/兵种/法术/英雄/战宠/守护者直接用静态数据 `_id`；
+ *   装备为 `106000000 + (_id - 90000000)`；助手为 `124000000 + (_id - 93000000)`。
  * - 中文物品名：`jsonimport/src/main/java/com/cocplus/jsonimport/CocNames.kt`
- * - 补充数据（陷阱与后续新增装备）：
- *   https://github.com/Enjoyop2/Clash-of-Clans-data-assets/tree/main/v18.200.9/logic
- *   使用 `traps.csv`（GlobalID 即导出 JSON 的 dataId，VillageType=1 归夜世界）
- *   与 `character_items.csv`（按分组顺序对应 106000000+index，费用为矿石、
- *   RequiredBlacksmithLevel 对应 1000070 铁匠铺），版本 `v8.67.8-v18.200.9`。
- *   该仓库 README 标注为非官方、非商业的粉丝与教育用途，游戏资产归原权利方，
- *   未声明明确的开源许可证；已跳过 Deprecated / Disabled 占位条目。
  *
- * 快照中仍无升级数据的条目及原因（对应 `village_export.json`）：
- * - `1000093` 助手小屋、`1000097` 精制台、`1000042` 夜世界兵营：
- *   逻辑 CSV 仅有 1 级记录或缺少升级行，本身无升级数据。
- * - `1000106`、`4000195`、`4000196`：v18.200.9 逻辑 CSV 未收录。
- * - `106000016`：`character_items.csv` 对应分组为 Deprecated 占位，
- *   与中文名「电牙」无法可靠对应，故不写入；
- *   `106000060`~`106000063`：超出该版本 60 个装备分组，暂无可验证结构化来源。
+ * 以下条目不提供升级信息，界面按「无需升级 / 已满级 / 尚未建造」区分：
+ * - 障碍物（8000000~）与装饰（18000000~）：本身没有等级，不需要升级。
+ * - 助手小屋、精制台、夜世界兵营等只有 1 级的建筑：没有后续升级。
+ * - `106000062` 护盾胸针、`106000063` 暴雪战斧：尚未开放升级，原因写在 JSON 的
+ *   `unavailable` 字段中。
  *
  * 目录版本、生成日期、来源清单和每条数据的 `sourceKey` 均只写在上述 JSON 资源中，
  * 界面不会读取或展示这些数据来源信息。
@@ -50,6 +43,10 @@ data class UpgradeDetail(
     val reasons: List<String>,
     val dataMissing: Boolean,
     val notes: List<String>,
+    val noUpgrade: Boolean = false,
+    val maxLevelReached: Boolean = false,
+    val isBuild: Boolean = false,
+    val notAvailable: Boolean = false,
 )
 
 private data class UpgradeCost(val resource: String, val amount: Long)
@@ -65,11 +62,13 @@ private data class UpgradeRule(
     val requiredHallLevel: Int,
     val requiredBuildings: List<RequiredBuilding>,
     val maxLevel: Int,
+    val altResource: String,
 )
 
 private data class ParsedCatalog(
     val notes: List<String>,
     val rules: List<UpgradeRule>,
+    val unavailable: Map<Int, String>,
 )
 
 class UpgradeCatalog(context: Context) {
@@ -84,6 +83,7 @@ class UpgradeCatalog(context: Context) {
             ParsedCatalog(
                 notes = listOf("离线升级目录读取失败，所有条目将显示为数据待补充。"),
                 rules = emptyList(),
+                unavailable = emptyMap(),
             ),
         )
     }
@@ -105,9 +105,17 @@ class UpgradeCatalog(context: Context) {
         val hallName = if (night) "建筑大师大本营" else "大本营"
         val name = CocNames.of(item.dataId) ?: item.dataId.toString()
         val nextLevel = item.level + 1
+        val decorationNote = when (item.dataId) {
+            in OBSTACLE_IDS -> "障碍物仅用于点缀村庄，没有等级，也不需要升级。"
+            in DECORATION_IDS -> "装饰仅用于美化村庄，没有等级，也不需要升级。"
+            else -> null
+        }
+        if (decorationNote != null) {
+            return noUpgradeDetail(name, item.level, decorationNote)
+        }
+
         val notes = catalog.notes + listOf(
             "导出 JSON 不含当前资源、矿石、建筑工人与正在升级状态，未校验这些条件。",
-            "未计入黄金令牌、药水与活动加成。",
         )
         val rule = catalog.rules.firstOrNull {
             it.dataId == item.dataId && it.fromLevel == item.level && it.requiredHallId == hallId
@@ -116,10 +124,40 @@ class UpgradeCatalog(context: Context) {
             val knownMax = catalog.rules
                 .filter { it.dataId == item.dataId && it.requiredHallId == hallId }
                 .maxOfOrNull { it.maxLevel } ?: 0
-            val reason = if (knownMax > 0 && item.level >= knownMax) {
-                "已达到当前离线数据收录的最高等级 Lv.${knownMax}，后续升级数据待补充。"
-            } else {
-                "暂未收录「${name} Lv.${item.level} → Lv.${nextLevel}」的升级数据。"
+            catalog.unavailable[item.dataId]?.let { reason ->
+                return UpgradeDetail(
+                    name = name,
+                    currentLevel = item.level,
+                    nextLevel = nextLevel,
+                    costText = "—",
+                    durationText = "—",
+                    requiredHallText = "—",
+                    requiredBuildingsText = "—",
+                    canUpgrade = false,
+                    reasons = listOf(reason),
+                    dataMissing = false,
+                    notes = notes,
+                    notAvailable = true,
+                )
+            }
+            if (knownMax in 1..1) {
+                return noUpgradeDetail(name, item.level, "该建筑只有 1 级，没有后续升级。")
+            }
+            if (knownMax > 0 && item.level >= knownMax) {
+                return UpgradeDetail(
+                    name = name,
+                    currentLevel = item.level,
+                    nextLevel = nextLevel,
+                    costText = "—",
+                    durationText = "—",
+                    requiredHallText = "—",
+                    requiredBuildingsText = "—",
+                    canUpgrade = false,
+                    reasons = listOf("已达到最高等级 Lv.${maxOf(item.level, knownMax)}。"),
+                    dataMissing = false,
+                    notes = emptyList(),
+                    maxLevelReached = true,
+                )
             }
             return UpgradeDetail(
                 name = name,
@@ -130,12 +168,13 @@ class UpgradeCatalog(context: Context) {
                 requiredHallText = "—",
                 requiredBuildingsText = "—",
                 canUpgrade = false,
-                reasons = listOf(reason),
+                reasons = listOf("暂未收录「${name} Lv.${item.level} → Lv.${nextLevel}」的升级数据。"),
                 dataMissing = true,
                 notes = notes,
             )
         }
 
+        val isBuild = item.level <= 0
         val reasons = mutableListOf<String>()
         if (hallLevel <= 0) {
             reasons += "未从快照读取到${hallName}等级。"
@@ -149,11 +188,14 @@ class UpgradeCatalog(context: Context) {
                 reasons += "需要 $buildingName Lv.${required.level}，当前为 Lv.${building?.level ?: 0}。"
             }
         }
-        for (cost in rule.costs) {
-            val capacity = capacityFor(cost.resource, goldCapacity, elixirCapacity, darkCapacity)
-            if (capacity != Long.MAX_VALUE && cost.amount > capacity) {
-                reasons += "升级需要 ${formatAmount(cost.amount)}${resourceLabel(cost.resource)}，但当前最大储量只有 " +
-                    "${formatAmount(capacity)}，仓库容量不足。"
+        // 城墙可以用金币或圣水任选其一支付，无法只凭一种资源判断容量是否足够。
+        if (rule.altResource.isBlank()) {
+            for (cost in rule.costs) {
+                val capacity = capacityFor(cost.resource, goldCapacity, elixirCapacity, darkCapacity)
+                if (capacity != Long.MAX_VALUE && cost.amount > capacity) {
+                    reasons += "${if (isBuild) "建造" else "升级"}需要 ${formatAmount(cost.amount)}${resourceLabel(cost.resource)}，" +
+                        "但当前最大储量只有 ${formatAmount(capacity)}，仓库容量不足。"
+                }
             }
         }
 
@@ -161,7 +203,7 @@ class UpgradeCatalog(context: Context) {
             name = name,
             currentLevel = item.level,
             nextLevel = nextLevel,
-            costText = rule.costs.joinToString(" + ") { "${resourceLabel(it.resource)} ${formatAmount(it.amount)}" },
+            costText = costText(rule),
             durationText = formatDuration(rule.durationSeconds),
             requiredHallText = if (rule.requiredHallLevel > 0) {
                 "$hallName ${rule.requiredHallLevel} 级"
@@ -175,7 +217,31 @@ class UpgradeCatalog(context: Context) {
             reasons = reasons,
             dataMissing = false,
             notes = notes,
+            isBuild = isBuild,
         )
+    }
+
+    private fun noUpgradeDetail(name: String, level: Int, reason: String): UpgradeDetail = UpgradeDetail(
+        name = name,
+        currentLevel = level,
+        nextLevel = level,
+        costText = "—",
+        durationText = "—",
+        requiredHallText = "—",
+        requiredBuildingsText = "—",
+        canUpgrade = false,
+        reasons = listOf(reason),
+        dataMissing = false,
+        notes = emptyList(),
+        noUpgrade = true,
+    )
+
+    private fun costText(rule: UpgradeRule): String {
+        if (rule.costs.isEmpty()) return "免费"
+        val main = rule.costs.joinToString(" + ") { "${resourceLabel(it.resource)} ${formatAmount(it.amount)}" }
+        if (rule.altResource.isBlank() || rule.costs.size != 1) return main
+        val alt = resourceLabel(rule.altResource)
+        return "$main 或 $alt ${formatAmount(rule.costs.first().amount)}（二选一）"
     }
 
     private fun parse(root: JSONObject): ParsedCatalog {
@@ -187,7 +253,16 @@ class UpgradeCatalog(context: Context) {
         val rules = (0 until entries.length()).mapNotNull { index ->
             entries.optJSONObject(index)?.toRule()
         }
-        return ParsedCatalog(notes, rules)
+        val unavailableArray = root.optJSONArray("unavailable") ?: JSONArray()
+        val unavailable = buildMap {
+            for (index in 0 until unavailableArray.length()) {
+                val entry = unavailableArray.optJSONObject(index) ?: continue
+                val dataId = entry.optInt("dataId", 0)
+                val reason = entry.optString("reason", "")
+                if (dataId > 0 && reason.isNotBlank()) put(dataId, reason)
+            }
+        }
+        return ParsedCatalog(notes, rules, unavailable)
     }
 
     private fun JSONObject.toRule(): UpgradeRule {
@@ -201,6 +276,7 @@ class UpgradeCatalog(context: Context) {
             requiredHallLevel = optInt("requiredHallLevel", 0),
             requiredBuildings = toRequiredBuildings(),
             maxLevel = optInt("maxLevel", from + 1),
+            altResource = optString("altResource", ""),
         )
     }
 
@@ -252,6 +328,7 @@ class UpgradeCatalog(context: Context) {
         "shinyOre", "CommonOre" -> "闪亮矿石"
         "glowyOre", "RareOre" -> "璀璨矿石"
         "starryOre", "EpicOre" -> "星辉矿石"
+        "gems", "Gems" -> "宝石"
         else -> resource
     }
 
@@ -266,7 +343,7 @@ class UpgradeCatalog(context: Context) {
     }
 
     private fun formatDuration(seconds: Long): String {
-        if (seconds <= 0) return "无升级时间"
+        if (seconds <= 0) return "立即完成"
         val days = seconds / 86_400
         val hours = (seconds % 86_400) / 3_600
         val minutes = (seconds % 3_600) / 60
@@ -276,5 +353,13 @@ class UpgradeCatalog(context: Context) {
         if (minutes > 0) parts += "${minutes}分"
         if (parts.isEmpty()) parts += "${seconds}秒"
         return parts.joinToString("")
+    }
+
+    private companion object {
+        /** 障碍物 dataId 段：无等级、不可升级。 */
+        val OBSTACLE_IDS = 8_000_000..8_009_999
+
+        /** 装饰 dataId 段：无等级、不可升级。 */
+        val DECORATION_IDS = 18_000_000..18_009_999
     }
 }

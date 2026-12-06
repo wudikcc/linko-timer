@@ -91,3 +91,30 @@ python branding/gen_icons.py --preview   # 重新生成全部图标并导出 bra
 3. 解析后会自动清除当前账号已有的计时，并按导出时间重新计算结束时间与提醒。
 
 导入会**清除当前账号已有的全部计时**并按新的村庄数据重新计算结束时间与提醒，请留意提示。可在 **设置 → 通知与提醒** 中配置提醒开关、提前提醒分钟数和免打扰时间段。
+
+## 离线升级数据
+
+世界页点击建筑、陷阱、兵种、法术、英雄、战宠、装备、助手等条目，会显示下一级的费用、时间与大本营/功能建筑门槛。数据来自 `app/src/main/assets/upgrade_catalog.json`，由 `tools/build_upgrade_catalog.py` 从 [ClashKingAssets](https://github.com/ClashKingInc/ClashKingAssets/tree/main/assets/static_data) 的客户端静态数据生成（当前对应 TH19，2026-11）。
+
+```bash
+python tools/build_upgrade_catalog.py            # 使用 tools/data 缓存，缺失时自动下载
+python tools/build_upgrade_catalog.py --refresh  # 游戏更新后强制拉取最新数据
+```
+
+- **建筑/陷阱**：第 L 级记录的费用与时间是「升到 L 级」的条件。
+- **兵种/法术/英雄/战宠/装备/守护者**：第 L 级记录的费用与时间是「L → L+1」的条件，门槛取目标等级。
+- **助手**：升级消耗宝石、立即完成，费用记在目标等级。
+- **障碍物与装饰**：没有等级，界面显示「无需升级」。
+- 只有 1 级的功能建筑显示「无需升级」；尚未建造（`lvl: 0`）的建筑会显示建造费用。
+- 尚未开放升级的新装备（护盾胸针、暴雪战斧）显示「尚未开放升级」，原因写在 JSON 的 `unavailable` 字段。
+
+## 图标资源
+
+`jsonimport/src/main/assets/icons/{dataId}_{level}.webp` 为 96px 高、透明裁边的 WebP。建筑与陷阱按等级出图，兵种/法术/英雄/战宠/装备/助手/守护者/装饰/障碍物为单张。
+
+```bash
+python tools/sync_icons.py            # 只补缺失的图标并更新 CocIcons 映射
+python tools/sync_icons.py --refresh  # 重新拉取素材文件树
+```
+
+素材来自 [ClashKingAssets](https://github.com/ClashKingInc/ClashKingAssets)（客户端资源整理），脚本按静态数据里的英文名匹配素材目录，自动写入 `CocIcons.kt` 的 `levelsById`。夜世界基础障碍物（`8000041`~`8000064`）在官方静态数据里没有名称与素材对应关系，统一使用 `obstacle_unknown.webp` 占位图。

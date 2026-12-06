@@ -36,27 +36,49 @@ class UpgradeDetailDialogs(
 ) {
     fun openUpgradeDetail(detail: UpgradeDetail) {
         if (host.isShowing()) return
-        val (dialog, root) = host.createDialog(
-            detail.name,
-            "Lv.${detail.currentLevel} → Lv.${detail.nextLevel}",
-            360f,
-        )
+        val subtitle = when {
+            detail.noUpgrade -> "无需升级"
+            detail.notAvailable -> "尚未开放升级"
+            detail.isBuild -> "尚未建造"
+            else -> "Lv.${detail.currentLevel} → Lv.${detail.nextLevel}"
+        }
+        val (dialog, root) = host.createDialog(detail.name, subtitle, 360f)
         val status = when {
-            detail.canUpgrade -> "按已校验条件可升级"
+            detail.noUpgrade -> "无需升级"
+            detail.notAvailable -> "尚未开放升级"
+            detail.maxLevelReached -> "已达到最高等级 Lv.${detail.currentLevel}"
+            detail.canUpgrade -> if (detail.isBuild) "按已校验条件可建造" else "按已校验条件可升级"
+            detail.isBuild -> "尚未建造"
             detail.dataMissing -> "升级数据待补充"
             else -> "当前不可升级"
         }
-        val statusColor = if (detail.canUpgrade) "#FF5FE3C0" else "#FFFFC46B"
-        root.addView(upgradeSectionLabel("升级条件"))
+        val statusColor = when {
+            detail.canUpgrade -> "#FF5FE3C0"
+            detail.noUpgrade || detail.maxLevelReached || detail.notAvailable -> "#99E2EAFA"
+            else -> "#FFFFC46B"
+        }
+        val sectionTitle = when {
+            detail.noUpgrade || detail.maxLevelReached || detail.notAvailable -> "说明"
+            detail.isBuild -> "建造条件"
+            else -> "升级条件"
+        }
+        root.addView(upgradeSectionLabel(sectionTitle))
         root.addView(upgradeStatusValue(status, statusColor))
-        root.addView(upgradeRow("升级资源", detail.costText))
-        root.addView(upgradeRow("升级时间", detail.durationText))
-        root.addView(upgradeRow("大本营要求", detail.requiredHallText))
-        root.addView(upgradeRow("功能建筑要求", detail.requiredBuildingsText))
+        if (!detail.noUpgrade && !detail.maxLevelReached) {
+            root.addView(upgradeRow(if (detail.isBuild) "建造资源" else "升级资源", detail.costText))
+            root.addView(upgradeRow(if (detail.isBuild) "建造时间" else "升级时间", detail.durationText))
+            root.addView(upgradeRow("大本营要求", detail.requiredHallText))
+            root.addView(upgradeRow("功能建筑要求", detail.requiredBuildingsText))
+        }
         if (detail.reasons.isNotEmpty()) {
             root.addView(upgradeSectionLabel(if (detail.canUpgrade) "说明" else "原因"))
+            val reasonColor = if (detail.canUpgrade || detail.noUpgrade || detail.maxLevelReached || detail.notAvailable) {
+                "#99E2EAFA"
+            } else {
+                "#FFFF9E9E"
+            }
             detail.reasons.forEach {
-                root.addView(upgradeBullet(it, "#FFFF9E9E"))
+                root.addView(upgradeBullet(it, reasonColor))
             }
         }
         if (detail.notes.isNotEmpty()) {

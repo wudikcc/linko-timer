@@ -349,7 +349,7 @@ import com.cocplus.jsonimport.VillageEntity
     internal fun AppRootView.worldTone(key: String): String = when {
         key.contains("build") || key.contains("deco") || key.contains("obstacle") -> "gold"
         key.contains("trap") || key.contains("unit") || key.contains("siege") -> "sky"
-        key.contains("hero") || key.contains("pet") || key.contains("equip") -> "violet"
+        key.contains("hero") || key.contains("pet") || key.contains("equip") || key.contains("guardian") -> "violet"
         key.contains("spell") || key.contains("helper") -> "mint"
         else -> "gold"
     }
