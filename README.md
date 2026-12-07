@@ -1,5 +1,7 @@
 # Linko Timer（临刻 · 部落冲突升级计时）
 
+**[⬇ 下载最新版 APK](https://github.com/wudikcc/linko-timer/releases/latest/download/linko-timer.apk)** — 链接固定不变，每次发版自动指向最新版本。
+
 一个独立的 Android 应用，用于管理《部落冲突》（Clash of Clans）中的建筑/法术升级计时，并在升级完成时发送系统通知提醒。支持手机和平板。
 
 数据来源为游戏内导出的村庄 JSON。
@@ -10,7 +12,18 @@
 
 <https://github.com/wudikcc/linko-timer/releases/latest/download/linko-timer.apk>
 
-历史版本见 [Releases](https://github.com/wudikcc/linko-timer/releases)，每个版本的包名是 `linko-timer-<版本号>.apk`。
+点开即开始下载，文件名固定为 `linko-timer.apk`。
+
+**关于「latest」**：它是 URL 里的一个关键字（GitHub 会把 `/releases/latest/download/<文件名>` 自动重定向到「最新正式版 release 里的同名文件」），所以**在 Releases 页面上不会看到名为 latest 的文件**。页面上每个版本会挂两个包：
+
+| 文件 | 用途 |
+| --- | --- |
+| `linko-timer-<版本号>.apk` | 该版本的归档包，需要锁版本时下这个 |
+| `linko-timer.apk` | 固定名，供上面的 latest 链接使用 |
+
+两点行为：最新版按 release 的**创建时间**判定（不看版本号大小），且预发布 / 草稿版本会被跳过。
+
+历史版本见 [Releases](https://github.com/wudikcc/linko-timer/releases)。
 
 ## 功能特性
 
