@@ -223,10 +223,23 @@ class VillageJsonImporter {
         return end
     }
 
-    fun suggestGroup(section: String): String = when {
-        section.contains("building", ignoreCase = true) || section.contains("hero", ignoreCase = true) -> GROUP_BUILDING
+    /**
+     * 建筑工人负责的升级：建筑、陷阱、英雄、守卫，都算「建筑和英雄」；
+     * 其余（部队、法术、攻城机器、战宠、装备等）不占建筑工人，算「军队升级」。
+     * 优先按 dataId 段判定，dataId 不认识时再退回分区名。
+     */
+    fun suggestGroup(section: String, dataId: Int = 0): String = when {
+        isBuilderUpgradeDataId(dataId) -> GROUP_BUILDING
+        isArmyUpgradeDataId(dataId) -> GROUP_ARMY
+        isBuilderSection(section) -> GROUP_BUILDING
         else -> GROUP_ARMY
     }
+
+    private fun isBuilderSection(section: String): Boolean =
+        section.contains("building", ignoreCase = true) ||
+            section.contains("trap", ignoreCase = true) ||
+            section.contains("hero", ignoreCase = true) ||
+            section.contains("guardian", ignoreCase = true)
 
     private data class ApprenticeInfo(val level: Int, val cooldownSeconds: Long)
 
@@ -275,4 +288,33 @@ class VillageJsonImporter {
             "obstacles2" to "障碍物",
         )
     }
+}
+
+/** 陷阱（弹簧、各类炸弹、地雷、飓风陷阱等）的 dataId 段为 12000000..12000099，属于建筑工人的升级。 */
+fun isTrapDataId(dataId: Int): Boolean = dataId in 12_000_000..12_999_999
+
+/**
+ * 占用建筑工人的升级在游戏 JSON 里的 dataId 段：
+ * 建筑 1xxxxxx、陷阱 12xxxxxx、英雄 28xxxxxx、守卫 107xxxxxx。
+ * 战宠（73xxxxxx）、装备（106xxxxxx）、部队 / 法术（4xxxxxx / 26xxxxxx）不占建筑工人。
+ */
+fun isBuilderUpgradeDataId(dataId: Int): Boolean = when (dataId) {
+    in 1_000_000..1_999_999 -> true
+    in 12_000_000..12_999_999 -> true
+    in 28_000_000..28_999_999 -> true
+    in 107_000_000..107_999_999 -> true
+    else -> false
+}
+
+/**
+ * 不占建筑工人的升级：部队 / 攻城机器 4xxxxxx、法术 26xxxxxx、战宠 73xxxxxx、
+ * 英雄装备 106xxxxxx（只花矿石，本身没有升级时间）、助手 124xxxxxx。
+ */
+fun isArmyUpgradeDataId(dataId: Int): Boolean = when (dataId) {
+    in 4_000_000..4_999_999 -> true
+    in 26_000_000..26_999_999 -> true
+    in 73_000_000..73_999_999 -> true
+    in 106_000_000..106_999_999 -> true
+    in 124_000_000..124_999_999 -> true
+    else -> false
 }

@@ -84,7 +84,7 @@ class ImportDialogs(
             val tasks = result.items.map { item ->
                 repo.createTask(
                     name = item.displayName,
-                    group = importer.suggestGroup(item.section),
+                    group = importer.suggestGroup(item.section, item.dataId),
                     endAtMillis = item.endAtMillis,
                     rawText = item.rawJson,
                     source = "json_import",

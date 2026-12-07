@@ -101,8 +101,87 @@ class VillageJsonImporterTest {
     @Test
     fun groupSuggestionMatchesSection() {
         assertEquals("building", importer.suggestGroup("buildings"))
+        assertEquals("building", importer.suggestGroup("buildings2"))
         assertEquals("building", importer.suggestGroup("heroes"))
+        assertEquals("building", importer.suggestGroup("heroes2"))
+        assertEquals("building", importer.suggestGroup("traps"))
+        assertEquals("building", importer.suggestGroup("traps2"))
+        assertEquals("building", importer.suggestGroup("guardians"))
         assertEquals("army", importer.suggestGroup("spells"))
         assertEquals("army", importer.suggestGroup("equipment"))
+        assertEquals("army", importer.suggestGroup("units"))
+        assertEquals("army", importer.suggestGroup("units2"))
+        assertEquals("army", importer.suggestGroup("siege_machines"))
+        assertEquals("army", importer.suggestGroup("pets"))
+    }
+
+    /** 陷阱由建筑工人升级，弹簧、炸弹等不能被算进「军队升级」。 */
+    @Test
+    fun trapsBelongToBuildingGroup() {
+        assertTrue(isTrapDataId(12000001)) // 隐形弹簧
+        assertTrue(isTrapDataId(12000002)) // 巨型炸弹
+        assertTrue(isTrapDataId(12000020)) // 终极炸弹
+        assertTrue(!isTrapDataId(4000004)) // 炸弹人属于部队
+        assertTrue(!isTrapDataId(1000000))
+    }
+
+    /**
+     * 守卫（Smasher 107000001 / Longshot 107000000 / Logger 107000008）升级要占用建筑工人，
+     * 属于「建筑和英雄」；战宠、装备、部队、法术都不占建筑工人。
+     */
+    @Test
+    fun builderQueueDetectionMatchesGameData() {
+        assertTrue(isBuilderUpgradeDataId(1000000)) // 建筑
+        assertTrue(isBuilderUpgradeDataId(12000001)) // 陷阱
+        assertTrue(isBuilderUpgradeDataId(28000000)) // 英雄
+        assertTrue(isBuilderUpgradeDataId(107000001)) // 守卫
+        assertTrue(!isBuilderUpgradeDataId(73000000)) // 战宠
+        assertTrue(!isBuilderUpgradeDataId(106000000)) // 英雄装备
+        assertTrue(!isBuilderUpgradeDataId(4000004)) // 部队
+        assertTrue(!isBuilderUpgradeDataId(26000009)) // 法术
+    }
+
+    /** dataId 优先于分区名，避免不同导出工具的分区命名差异把陷阱 / 守卫判错。 */
+    @Test
+    fun dataIdOverridesSectionName() {
+        assertEquals("building", importer.suggestGroup("units", 12000001)) // 陷阱被放进 units 分区
+        assertEquals("building", importer.suggestGroup("pets", 107000001)) // 守卫被放进 pets 分区
+        assertEquals("army", importer.suggestGroup("traps", 4000004)) // 部队被放进 traps 分区
+        assertEquals("building", importer.suggestGroup("traps", 12000001))
+    }
+
+    @Test
+    fun importedTrapSectionSuggestBuildingGroup() {
+        val json = """
+            {
+              "tag": "#TEST",
+              "timestamp": 1795866809,
+              "traps": [
+                {"data": 12000001, "lvl": 5, "timer": 7200},
+                {"data": 12000002, "lvl": 4, "timer": 3600}
+              ],
+              "traps2": [
+                {"data": 12000010, "lvl": 3, "timer": 1800}
+              ],
+              "guardians": [
+                {"data": 107000001, "lvl": 6, "timer": 1036800}
+              ],
+              "pets": [
+                {"data": 73000000, "lvl": 9, "timer": 500000}
+              ]
+            }
+        """.trimIndent()
+
+        val result = importer.parse(json)
+
+        assertEquals(5, result.items.size)
+        result.items.forEach { item ->
+            val expected = if (item.section.startsWith("traps") || item.section == "guardians") {
+                "building"
+            } else {
+                "army"
+            }
+            assertEquals(expected, importer.suggestGroup(item.section, item.dataId))
+        }
     }
 }

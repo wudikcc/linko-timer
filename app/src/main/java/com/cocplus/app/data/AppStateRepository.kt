@@ -4,6 +4,7 @@ import android.content.Context
 import com.cocplus.app.widget.NextCompletionWidget
 import com.cocplus.jsonimport.VillageSnapshot
 import com.cocplus.jsonimport.VillageSnapshotCodec
+import com.cocplus.jsonimport.isBuilderUpgradeDataId
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -18,6 +19,7 @@ class AppStateRepository private constructor(context: Context) {
     var state: AppState = (load() ?: emptyState()).also {
         clearDemoData(it)
         migrateLegacySnapshot(it)
+        fixBuilderGroupTasks(it)
         persist(it)
         prefs.edit()
             .remove(KEY_VILLAGE_SNAPSHOT)
@@ -206,6 +208,25 @@ class AppStateRepository private constructor(context: Context) {
             }
         }
         prefs.edit().putBoolean(KEY_SNAPSHOT_MIGRATED, true).apply()
+    }
+
+    /**
+     * 旧版本的导入按分区名推断分组，陷阱（traps / traps2）和守卫（guardians）都被误归到「军队升级」。
+     * 这两类都由建筑工人升级，应在「建筑和英雄」里；这里按 dataId 纠正一次，幂等。
+     */
+    private fun fixBuilderGroupTasks(value: AppState) {
+        value.accounts.forEach { account ->
+            for (index in account.tasks.indices) {
+                val task = account.tasks[index]
+                if (task.source != "json_import" || task.group != GROUP_ARMY) continue
+                if (!isBuilderUpgradeDataId(task.dataId)) continue
+                account.tasks[index] = task.copy(
+                    group = GROUP_BUILDING,
+                    icon = "crown",
+                    tone = "gold",
+                )
+            }
+        }
     }
 
     private fun clearDemoData(value: AppState) {
