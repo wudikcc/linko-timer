@@ -4,6 +4,14 @@
 
 数据来源为游戏内导出的村庄 JSON。
 
+## 下载
+
+固定链接，始终指向最新一版的 APK（每次发布自动更新，链接本身不用改）：
+
+<https://github.com/wudikcc/linko-timer/releases/latest/download/linko-timer.apk>
+
+历史版本见 [Releases](https://github.com/wudikcc/linko-timer/releases)，每个版本的包名是 `linko-timer-<版本号>.apk`。
+
 ## 功能特性
 
 - **JSON 导入**：在游戏设置中复制村庄 JSON，App 内点导入按钮读取剪贴板，解析后清除旧记录并重建计时。
@@ -79,6 +87,8 @@ python branding/gen_icons.py --preview   # 重新生成全部图标并导出 bra
 ```
 
 产物路径：`app/build/outputs/apk/debug/`。
+
+版本号不需要手动维护：`app/build.gradle.kts` 默认取 git tag 里版本最高的一个（`vMAJOR.MINOR.PATCH`），`versionCode = MAJOR × 1000000 + MINOR × 1000 + PATCH`（与 `release.yml` 使用同一公式）；`release.yml` 构建 Release 时用 `LINKO_VERSION_NAME` / `LINKO_VERSION_CODE` 覆盖，没有 git 仓库时会回退到 `0.1.0`。
 
 > 注意：`release` 构建类型开启了代码压缩与资源缩减，但默认不设置签名配置，产出的是未签名包。正式发布需配置四项签名参数，Gradle 会自动启用正式签名：
 > - 本地构建：在 `gradle.properties` 中配置 `linkoReleaseStoreFile`、`linkoReleaseStorePassword`、`linkoReleaseKeyAlias`、`linkoReleaseKeyPassword`。

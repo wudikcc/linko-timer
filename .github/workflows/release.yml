@@ -85,7 +85,10 @@ jobs:
           "$APKSIGNER" verify --verbose "$APK"
 
       - name: Rename APK
-        run: cp app/build/outputs/apk/release/app-release.apk "linko-timer-${{ steps.version.outputs.name }}.apk"
+        run: |
+          cp app/build/outputs/apk/release/app-release.apk "linko-timer-${{ steps.version.outputs.name }}.apk"
+          # 固定文件名：让 releases/latest/download/linko-timer.apk 这个链接永久有效
+          cp app/build/outputs/apk/release/app-release.apk "linko-timer.apk"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
@@ -100,4 +103,5 @@ jobs:
           gh release create "$GITHUB_REF_NAME" \
             --title "Linko Timer ${{ steps.version.outputs.name }}" \
             --generate-notes \
-            "linko-timer-${{ steps.version.outputs.name }}.apk"
+            "linko-timer-${{ steps.version.outputs.name }}.apk" \
+            "linko-timer.apk"

@@ -15,9 +15,27 @@ val releaseStorePassword = releaseValue("LINKO_RELEASE_STORE_PASSWORD", "linkoRe
 val releaseKeyAlias = releaseValue("LINKO_RELEASE_KEY_ALIAS", "linkoReleaseKeyAlias")
 val releaseKeyPassword = releaseValue("LINKO_RELEASE_KEY_PASSWORD", "linkoReleaseKeyPassword")
 
-// 版本号可由 CI 从 git tag 注入，未注入时保持默认。
-val ciVersionCode = releaseValue("LINKO_VERSION_CODE", "linkoVersionCode")?.toIntOrNull() ?: 2
-val ciVersionName = releaseValue("LINKO_VERSION_NAME", "linkoVersionName") ?: "0.2.1"
+// 版本号默认取 git tag 里版本最高的一个（形如 v0.2.4），本地构建无需手改；CI 仍可用 LINKO_VERSION_* 覆盖。
+// 没有 git 仓库、没有合法 tag（源码包 / 浅克隆）时回退到 0.1.0。
+fun gitTagVersion(): String = runCatching {
+    providers.exec {
+        commandLine("git", "tag", "--list", "--sort=-v:refname")
+        isIgnoreExitValue = true
+    }.standardOutput.asText
+        .map { it.lineSequence().firstOrNull().orEmpty().trim().removePrefix("v") }
+        .filter { Regex("""^\d+\.\d+\.\d+$""").matches(it) }
+        .get()
+}.getOrDefault("0.1.0")
+
+val tagVersionName = gitTagVersion()
+
+// 与 release.yml 保持一致：MAJOR * 1000000 + MINOR * 1000 + PATCH。
+val tagVersionCode = tagVersionName.split(".").let { (major, minor, patch) ->
+    major.toInt() * 1_000_000 + minor.toInt() * 1_000 + patch.toInt()
+}
+
+val ciVersionCode = releaseValue("LINKO_VERSION_CODE", "linkoVersionCode")?.toIntOrNull() ?: tagVersionCode
+val ciVersionName = releaseValue("LINKO_VERSION_NAME", "linkoVersionName") ?: tagVersionName
 
 android {
     namespace = "com.cocplus.app"
