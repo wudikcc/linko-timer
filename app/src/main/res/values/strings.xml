@@ -50,9 +50,7 @@
     <string name="widget_age_days">%1$d 天前</string>
     <string name="widget_name_untitled">未命名计时</string>
 
-    <!-- 关于与合规声明 -->
+    <!-- 关于 -->
     <string name="about_title">关于临刻</string>
     <string name="about_subtitle">版本 %1$s · 非官方粉丝工具</string>
-    <string name="disclaimer_full">本应用为非官方粉丝工具，与 Supercell 无关联、未获其背书。升级数据整理自公开社区数据，并已按游戏内实际数值尽力核对；游戏名称、图标及相关素材权利归原权利人所有。数据可能随游戏版本更新存在偏差，欢迎反馈。</string>
-    <string name="disclaimer_short">非官方粉丝工具 · 数据整理自公开社区数据，已尽力核对</string>
 </resources>

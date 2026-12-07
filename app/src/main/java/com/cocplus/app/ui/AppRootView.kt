@@ -685,11 +685,6 @@ class AppRootView @JvmOverloads constructor(
                         addView(Components.chip(context, "V" + Design.versionName(context), small = true))
                     },
                 )
-                addView(
-                    Design.text(context, context.getString(R.string.disclaimer_short), 9.5f, Color.parseColor("#47E2EAFA")).apply {
-                        (layoutParams as? LinearLayout.LayoutParams)?.setMargins(0, Design.dp(context, 10f), 0, 0)
-                    },
-                )
             },
         )
     }

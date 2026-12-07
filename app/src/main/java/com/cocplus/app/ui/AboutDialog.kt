@@ -4,7 +4,6 @@ import android.app.Activity
 import android.app.DatePickerDialog
 import android.app.Dialog
 import android.app.TimePickerDialog
-import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.text.InputFilter
 import android.text.InputType
@@ -36,15 +35,10 @@ class AboutDialog(
 ) {
     fun openAbout() {
         if (host.isShowing()) return
-        val (dialog, root) = host.createDialog(
+        val (dialog, _) = host.createDialog(
             activity.getString(R.string.about_title),
             activity.getString(R.string.about_subtitle, Design.versionName(activity)),
             440f,
-        )
-        root.addView(
-            Design.text(activity, activity.getString(R.string.disclaimer_full), 11.5f, Color.parseColor("#DCE8F7")).apply {
-                setLineSpacing(Design.dp(activity, 5f).toFloat(), 1f)
-            },
         )
         host.show(dialog, 440f)
     }

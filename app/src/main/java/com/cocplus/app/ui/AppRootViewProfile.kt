@@ -24,7 +24,6 @@ import android.widget.ScrollView
 import android.widget.TextView
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
-import com.cocplus.app.R
 import com.cocplus.app.data.AppAccount
 import com.cocplus.app.data.AppStateRepository
 import com.cocplus.app.data.AppTask
@@ -225,14 +224,13 @@ import com.cocplus.jsonimport.VillageEntity
                         profilePanel = "notifications"
                         renderCard()
                     })
-                    addView(menuRow("window", "桌面组件管理", "t-gold") {})
-                    addView(menuRow("spark", "主题切换", "t-gold") {})
-                    addView(menuRow("info", "关于 / 免责声明", "t-gold") { actions?.about() })
-                    addView(
-                        Design.text(context, context.getString(R.string.disclaimer_short), 9.5f, Color.parseColor("#80E2EAFA")).apply {
-                            setPadding(Design.dp(context, 12f), 0, Design.dp(context, 12f), Design.dp(context, 10f))
-                        },
-                    )
+                    addView(menuRow("window", "桌面组件管理", "t-gold", pendingTag = "未开发") {
+                        actions?.toast("「桌面组件管理」功能尚未开发，敬请期待")
+                    })
+                    addView(menuRow("spark", "主题切换", "t-gold", pendingTag = "未开发") {
+                        actions?.toast("「主题切换」功能尚未开发，敬请期待")
+                    })
+                    addView(menuRow("info", "关于", "t-gold") { actions?.about() })
                 }
             }
             container.addView(
@@ -271,7 +269,17 @@ import com.cocplus.jsonimport.VillageEntity
             )
         }
 
-    internal fun AppRootView.menuRow(iconName: String, title: String, tone: String?, click: () -> Unit): View =
+    /**
+     * 设置菜单的一行。[pendingTag] 不为空表示该功能还没做出来：
+     * 右侧显示「未开发」标签代替箭头，避免看起来能点却没反应。
+     */
+    internal fun AppRootView.menuRow(
+        iconName: String,
+        title: String,
+        tone: String?,
+        pendingTag: String? = null,
+        click: () -> Unit,
+    ): View =
         LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -301,7 +309,29 @@ import com.cocplus.jsonimport.VillageEntity
                     setMargins(Design.dp(context, 12f), 0, Design.dp(context, 12f), 0)
                 },
             )
-            addView(Components.icon(context, "chev", 15f, Color.parseColor("#4DE2EAFA")))
+            if (pendingTag == null) {
+                addView(Components.icon(context, "chev", 15f, Color.parseColor("#4DE2EAFA")))
+            } else {
+                addView(
+                    TextView(context).apply {
+                        text = pendingTag
+                        textSize = 10f
+                        setTextColor(Color.parseColor("#80E2EAFA"))
+                        background = GradientDrawable().apply {
+                            shape = GradientDrawable.RECTANGLE
+                            cornerRadius = Design.dp(context, 8f).toFloat()
+                            setColor(Color.parseColor("#0FFFFFFF"))
+                            setStroke(Design.dp(context, 1f), Color.parseColor("#1FFFFFFF"))
+                        }
+                        setPadding(
+                            Design.dp(context, 8f),
+                            Design.dp(context, 4f),
+                            Design.dp(context, 8f),
+                            Design.dp(context, 4f),
+                        )
+                    },
+                )
+            }
             setOnClickListener { click() }
         }
 
