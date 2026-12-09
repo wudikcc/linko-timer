@@ -271,9 +271,9 @@ class NextCompletionWidget : AppWidgetProvider() {
 
         /** 供 App 内数据变更处调用，显式广播不受隐式广播限制。 */
         fun requestRefresh(context: Context) {
-            context.applicationContext.sendBroadcast(
-                Intent(context, NextCompletionWidget::class.java).setAction(ACTION_REFRESH),
-            )
+            val app = context.applicationContext
+            app.sendBroadcast(Intent(app, NextCompletionWidget::class.java).setAction(ACTION_REFRESH))
+            app.sendBroadcast(Intent(app, BuilderBoardWidget::class.java).setAction(ACTION_REFRESH))
         }
     }
 }

@@ -13,8 +13,11 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.cocplus.app.data.AppStateRepository
+import com.cocplus.app.data.IdleAdvisor
 import com.cocplus.app.data.ReminderSync
+import com.cocplus.app.data.UpgradeCatalog
 import com.cocplus.app.data.UpgradeDetail
+import com.cocplus.app.data.UpgradeOffer
 import com.cocplus.app.ui.AppActions
 import com.cocplus.app.ui.AppDialogs
 import com.cocplus.app.ui.AppRootView
@@ -27,6 +30,7 @@ class MainActivity : AppCompatActivity(), AppActions {
 
     private lateinit var rootView: AppRootView
     private val repo by lazy { AppStateRepository.get(this) }
+    private val upgradeCatalog by lazy { UpgradeCatalog(this) }
     private lateinit var dialogs: AppDialogs
     private lateinit var importDialogs: ImportDialogs
     private lateinit var toastHost: ToastHost
@@ -69,6 +73,7 @@ class MainActivity : AppCompatActivity(), AppActions {
         if (resumedOnce) rootView.rerender()
         resumedOnce = true
         NextCompletionWidget.requestRefresh(this)
+        IdleAdvisor.notifyIfNeeded(this, repo, upgradeCatalog)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -99,6 +104,14 @@ class MainActivity : AppCompatActivity(), AppActions {
     override fun about() = dialogs.openAbout()
 
     override fun toast(message: String) = toastHost.show(message)
+
+    override fun manualTask(prefill: UpgradeOffer?) = dialogs.openManualTask(prefill)
+
+    override fun taskDetail(taskId: String) = dialogs.openTaskDetail(taskId)
+
+    override fun shareProgress() = dialogs.openShare()
+
+    override fun widgetManager() = dialogs.openWidgetManager()
 
     private fun handleWidgetIntent(intent: Intent?) {
         if (intent?.getBooleanExtra(NextCompletionWidget.EXTRA_OPEN_IMPORT, false) != true) return

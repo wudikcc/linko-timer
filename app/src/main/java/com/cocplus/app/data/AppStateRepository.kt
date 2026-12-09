@@ -20,6 +20,7 @@ class AppStateRepository private constructor(context: Context) {
         clearDemoData(it)
         migrateLegacySnapshot(it)
         fixBuilderGroupTasks(it)
+        backfillTaskSections(it)
         persist(it)
         prefs.edit()
             .remove(KEY_VILLAGE_SNAPSHOT)
@@ -105,8 +106,12 @@ class AppStateRepository private constructor(context: Context) {
         rawText: String = "",
         source: String = "manual",
         durationSeconds: Long = 0L,
+        dataId: Int = 0,
+        level: Int = -1,
+        note: String = "",
+        favorite: Boolean = false,
     ): AppTask {
-        val identity = parseTaskIdentity(rawText)
+        val parsed = parseTaskIdentity(rawText)
         return AppTask(
             id = "task-${System.currentTimeMillis()}-${(Math.random() * 1000).toInt()}",
             group = group,
@@ -119,8 +124,10 @@ class AppStateRepository private constructor(context: Context) {
             rawText = rawText,
             durationSeconds = durationSeconds,
             source = source,
-            dataId = identity.first,
-            level = identity.second,
+            dataId = if (dataId > 0) dataId else parsed.first,
+            level = if (level > 0) level else parsed.second,
+            note = note,
+            favorite = favorite,
         )
     }
 
@@ -138,8 +145,14 @@ class AppStateRepository private constructor(context: Context) {
         rawText: String = "",
         source: String = "manual",
         durationSeconds: Long = 0L,
+        dataId: Int = 0,
+        level: Int = -1,
+        note: String = "",
+        favorite: Boolean = false,
     ): AppTask {
-        val task = createTask(name, group, endAtMillis, icon, tone, rawText, source, durationSeconds)
+        val task = createTask(
+            name, group, endAtMillis, icon, tone, rawText, source, durationSeconds, dataId, level, note, favorite,
+        )
         addTasks(listOf(task))
         return task
     }
@@ -154,6 +167,88 @@ class AppStateRepository private constructor(context: Context) {
             currentAccount.tasks.clear()
             currentAccount.tasks.addAll(tasks)
         }
+    }
+
+    fun removeTask(id: String) {
+        update { currentAccount.tasks.removeAll { it.id == id } }
+    }
+
+    fun updateTask(id: String, transform: (AppTask) -> AppTask) {
+        update {
+            accounts.forEach { account ->
+                val index = account.tasks.indexOfFirst { it.id == id }
+                if (index >= 0) account.tasks[index] = transform(account.tasks[index])
+            }
+        }
+    }
+
+    /**
+     * 合并导入：同一升级（dataId + 分组）就地更新结束时间，保留备注、收藏与提醒开关；
+     * 导出里没有但仍在进行的计时（多为导出后手动补录）原样保留，已完成的导入项清理掉。
+     */
+    fun mergeTasks(incoming: List<AppTask>): MergeResult {
+        var added = 0
+        var updated = 0
+        var kept = 0
+        update {
+            val account = currentAccount
+            val working = account.tasks.toMutableList()
+            incoming.forEach { fresh ->
+                // 按 sourceKey（分区:下标:dataId）逐条对齐：两座同类建筑各有自己的计时，
+                // 只按 dataId + 分组匹配会把它们并成一条，导致「工人在忙却显示有空档」。
+                val index = working.indexOfFirst { existing -> existing.matchesImport(fresh) }
+                if (index >= 0) {
+                    val old = working[index]
+                    working[index] = old.copy(
+                        name = fresh.name,
+                        endAtMillis = fresh.endAtMillis,
+                        durationSeconds = fresh.durationSeconds,
+                        rawText = fresh.rawText,
+                        source = fresh.source,
+                        icon = fresh.icon,
+                        tone = fresh.tone,
+                        dataId = fresh.dataId,
+                        level = fresh.level,
+                        section = fresh.section,
+                        sourceKey = fresh.sourceKey,
+                    )
+                    updated++
+                } else {
+                    working.add(fresh)
+                    added++
+                }
+            }
+            val now = System.currentTimeMillis()
+            val merged = working.filter { task ->
+                if (task.source != "json_import") return@filter true
+                val represented = incoming.any { fresh -> task.matchesImport(fresh) }
+                represented || task.endAtMillis > now || task.note.isNotBlank() || task.favorite
+            }.toMutableList()
+            kept = (merged.size - added - updated).coerceAtLeast(0)
+            account.tasks.clear()
+            account.tasks.addAll(merged)
+        }
+        return MergeResult(added = added, updated = updated, kept = kept)
+    }
+
+    data class MergeResult(val added: Int, val updated: Int, val kept: Int)
+
+    // ---------- 导入指纹：用于识别剪贴板里的新导出 ----------
+
+    fun markImported(raw: String) {
+        prefs.edit().putString(KEY_LAST_IMPORT, signatureOf(raw)).apply()
+    }
+
+    fun isFreshClipboardExport(raw: String?): Boolean {
+        if (raw.isNullOrBlank()) return false
+        val signature = signatureOf(raw)
+        return signature != prefs.getString(KEY_LAST_IMPORT, null)
+    }
+
+    private fun signatureOf(raw: String): String {
+        var hash = 1125899906842597L
+        raw.forEach { char -> hash = 31 * hash + char.code }
+        return "$hash|${raw.length}"
     }
 
     private var cachedSnapshotRaw: String? = null
@@ -229,6 +324,36 @@ class AppStateRepository private constructor(context: Context) {
         }
     }
 
+    /**
+     * 旧版本的任务没有记录来源分区，夜世界（建筑大师基地）的计时会被当成主世界工人占用。
+     * 这里按村庄快照反推一次：只在夜世界出现、不在主世界出现的 dataId 视为夜世界。
+     */
+    private fun backfillTaskSections(value: AppState) {
+        val hasMissing = value.accounts.any { account ->
+            account.tasks.any { it.source == "json_import" && it.section.isBlank() }
+        }
+        if (!hasMissing) return
+        val snapshot = value.accounts.firstNotNullOfOrNull { account ->
+            account.villageSnapshotRaw?.takeIf { it.isNotEmpty() }?.let {
+                runCatching { VillageSnapshotCodec.decode(it) }.getOrNull()
+            }
+        } ?: return
+        val homeIds = snapshot.home.groups.flatMap { it.items }.map { it.dataId }.toSet()
+        val nightOnly = snapshot.night.groups.flatMap { it.items }.map { it.dataId }.toSet() - homeIds
+        value.accounts.forEach { account ->
+            for (index in account.tasks.indices) {
+                val task = account.tasks[index]
+                if (task.source != "json_import" || task.section.isNotBlank()) continue
+                val section = when {
+                    task.dataId in nightOnly -> "buildings2"
+                    task.dataId in homeIds -> "buildings"
+                    else -> continue
+                }
+                account.tasks[index] = task.copy(section = section)
+            }
+        }
+    }
+
     private fun clearDemoData(value: AppState) {
         val demoTaskIds = setOf("th", "queen", "lab", "spell", "clock", "machine")
         val demoAccountIds = setOf("main", "builder", "war")
@@ -277,6 +402,12 @@ class AppStateRepository private constructor(context: Context) {
                             source = task.optString("source", "manual"),
                             dataId = identity.first,
                             level = identity.second,
+                            note = task.optString("note", ""),
+                            favorite = task.optBoolean("favorite", false),
+                            boostEndAtMillis = task.optLong("boostEndAtMillis", 0L),
+                            boostLabel = task.optString("boostLabel", ""),
+                            section = task.optString("section", ""),
+                            sourceKey = task.optString("sourceKey", ""),
                         )
                     )
                 }
@@ -300,6 +431,8 @@ class AppStateRepository private constructor(context: Context) {
                 quietHoursEndMinutes = json.optInt("quietHoursEndMinutes", 7 * 60).coerceIn(0, 1439),
                 phonePage = "timer",
                 tabletPage = "timer",
+                builderCount = json.optInt("builderCount", 5).coerceIn(1, 7),
+                idleReminders = json.optBoolean("idleReminders", true),
             )
         }.getOrNull()
     }
@@ -329,6 +462,12 @@ class AppStateRepository private constructor(context: Context) {
                                     put("source", task.source)
                                     put("dataId", task.dataId)
                                     put("level", task.level)
+                                    put("note", task.note)
+                                    put("favorite", task.favorite)
+                                    put("boostEndAtMillis", task.boostEndAtMillis)
+                                    put("boostLabel", task.boostLabel)
+                                    put("section", task.section)
+                                    put("sourceKey", task.sourceKey)
                                 })
                             }
                         })
@@ -343,6 +482,8 @@ class AppStateRepository private constructor(context: Context) {
             put("quietHoursEndMinutes", value.quietHoursEndMinutes)
             put("phonePage", value.phonePage)
             put("tabletPage", value.tabletPage)
+            put("builderCount", value.builderCount)
+            put("idleReminders", value.idleReminders)
         }
         prefs.edit().putString("state", json.toString()).apply()
     }
@@ -352,6 +493,7 @@ class AppStateRepository private constructor(context: Context) {
         private const val KEY_SNAPSHOT_MIGRATED = "snapshot_migrated_v2"
         private const val KEY_PHONE_PAGE = "phone_page"
         private const val KEY_TABLET_PAGE = "tablet_page"
+        private const val KEY_LAST_IMPORT = "last_import_signature"
 
         @Volatile
         private var instance: AppStateRepository? = null

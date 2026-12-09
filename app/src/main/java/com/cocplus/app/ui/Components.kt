@@ -83,6 +83,8 @@ object Components {
             },
             bold = true,
         ).apply {
+            // 行内空间被挤时宁可省略，也不要竖着折成两行。
+            maxLines = 1
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
                 cornerRadius = Design.dp(context, 999f).toFloat()

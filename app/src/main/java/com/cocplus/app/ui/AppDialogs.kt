@@ -3,7 +3,9 @@ package com.cocplus.app.ui
 import android.app.Activity
 import android.view.View
 import com.cocplus.app.data.AppStateRepository
+import com.cocplus.app.data.UpgradeCatalog
 import com.cocplus.app.data.UpgradeDetail
+import com.cocplus.app.data.UpgradeOffer
 
 class AppDialogs(
     activity: Activity,
@@ -12,11 +14,15 @@ class AppDialogs(
     onStateChanged: () -> Unit = {},
 ) {
     private val host = DialogHost(activity)
+    private val catalog = UpgradeCatalog(activity)
     private val accounts = AccountDialogs(activity, repo, toast, onStateChanged, host)
     private val tasks = TaskDialogs(activity, repo, toast, host)
     private val settings = NotificationDialogs(activity, repo, toast, host)
     private val upgrade = UpgradeDetailDialogs(activity, host)
     private val about = AboutDialog(activity, host)
+    private val editor = TaskEditorDialogs(activity, repo, catalog, toast, host)
+    private val share = ShareDialogs(activity, repo, catalog, toast, host)
+    private val widgets = WidgetManagerDialogs(activity, repo, toast, host)
 
     fun openAccounts() = accounts.openAccounts()
     fun openAbout() = about.openAbout()
@@ -25,4 +31,9 @@ class AppDialogs(
     fun openTask() = tasks.openTask()
     fun openSettings() = settings.openSettings()
     fun buildNotificationsView(): View = settings.buildNotificationsView()
+    fun openManualTask(prefill: UpgradeOffer? = null) = editor.openManualTask(prefill)
+    fun openTaskDetail(taskId: String) = editor.openTaskDetail(taskId)
+    fun openOfferPicker(title: String, onPick: (UpgradeOffer) -> Unit) = editor.openOfferPicker(title, onPick)
+    fun openShare() = share.openShare()
+    fun openWidgetManager() = widgets.openManager()
 }

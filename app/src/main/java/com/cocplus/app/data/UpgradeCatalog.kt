@@ -3,6 +3,9 @@ package com.cocplus.app.data
 import android.content.Context
 import com.cocplus.jsonimport.CocNames
 import com.cocplus.jsonimport.VillageEntity
+import com.cocplus.jsonimport.VillageSnapshot
+import com.cocplus.jsonimport.VillageWorld
+import com.cocplus.jsonimport.isBuilderUpgradeDataId
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
@@ -48,6 +51,74 @@ data class UpgradeDetail(
     val isBuild: Boolean = false,
     val notAvailable: Boolean = false,
 )
+
+/**
+ * 一条可以直接排期/补录的升级：来自村庄快照的当前等级 + 离线目录里的下一级条件。
+ * lane 决定它占用哪条并行轨道：worker（建筑工人）、lab（实验室）、pet（战宠小屋）。
+ * unmet 是这一级的前置条件里当前还没满足的部分，非空说明现在升不了。
+ */
+data class UpgradeOffer(
+    val dataId: Int,
+    val name: String,
+    val fromLevel: Int,
+    val targetLevel: Int,
+    val durationSeconds: Long,
+    val costText: String,
+    val gold: Long,
+    val elixir: Long,
+    val dark: Long,
+    val group: String,
+    val lane: String,
+    val night: Boolean = false,
+    val unmet: List<String> = emptyList(),
+) {
+    val durationText: String get() = formatOfferDuration(durationSeconds)
+    val levelText: String get() = "Lv.$fromLevel → Lv.$targetLevel"
+    val blocked: Boolean get() = unmet.isNotEmpty()
+}
+
+/** 前置建筑等级要求：名字 + 需要几级 + 快照里当前几级。 */
+internal data class BuildingGap(
+    val name: String,
+    val requiredLevel: Int,
+    val currentLevel: Int,
+) {
+    val satisfied: Boolean get() = currentLevel >= requiredLevel
+}
+
+/**
+ * 把一条升级的前置条件折成给人看的一句话列表；空列表表示当前就能升。
+ * 抽成纯函数，方便单测覆盖「大本营不够 / 前置建筑不够 / 快照缺等级」几种情况。
+ */
+internal fun requirementGaps(
+    hallName: String,
+    requiredHallLevel: Int,
+    hallLevel: Int,
+    buildings: List<BuildingGap>,
+): List<String> {
+    val gaps = mutableListOf<String>()
+    // hallLevel <= 0 表示快照里没读到大本营等级，此时不判定，避免把能升的说成不能升。
+    if (hallLevel > 0 && requiredHallLevel > hallLevel) {
+        gaps += "需要 $requiredHallLevel 级$hallName（当前 $hallLevel 级）"
+    }
+    buildings.filterNot { it.satisfied }.forEach { gap ->
+        gaps += "需要 ${gap.name} Lv.${gap.requiredLevel}（当前 Lv.${gap.currentLevel}）"
+    }
+    return gaps
+}
+
+fun formatOfferDuration(seconds: Long): String {
+    if (seconds <= 0) return "立即完成"
+    val days = seconds / 86_400
+    val hours = (seconds % 86_400) / 3_600
+    val minutes = (seconds % 3_600) / 60
+    val parts = mutableListOf<String>()
+    if (days > 0) parts += "${days}天"
+    if (hours > 0) parts += "${hours}小时"
+    if (minutes > 0) parts += "${minutes}分"
+    if (parts.isEmpty()) parts += "${seconds}秒"
+    return parts.joinToString("")
+}
 
 private data class UpgradeCost(val resource: String, val amount: Long)
 
@@ -221,8 +292,102 @@ class UpgradeCatalog(context: Context) {
         )
     }
 
-    private fun noUpgradeDetail(name: String, level: Int, reason: String): UpgradeDetail = UpgradeDetail(
-        name = name,
+    // ---------- 排期与补录用的「下一级升级」报价 ----------
+
+    fun hallLevelOf(world: VillageWorld, night: Boolean = false): Int {
+        val hallId = if (night) 1000034 else 1000001
+        return world.groups.flatMap { it.items }.firstOrNull { it.dataId == hallId }?.level ?: 0
+    }
+
+    fun maxLevelOf(dataId: Int, night: Boolean = false): Int {
+        val hallId = if (night) 1000034 else 1000001
+        return catalog.rules
+            .filter { it.dataId == dataId && it.requiredHallId == hallId }
+            .maxOfOrNull { it.maxLevel } ?: 0
+    }
+
+    /** 这一级升级的前置条件里还没满足的部分：大本营等级 + 其它建筑等级。空 = 现在就能升。 */
+    fun unmetRequirements(snapshot: VillageSnapshot, dataId: Int, fromLevel: Int, night: Boolean = false): List<String> =
+        unmetRequirements(if (night) snapshot.night else snapshot.home, dataId, fromLevel, night)
+
+    fun unmetRequirements(world: VillageWorld, dataId: Int, fromLevel: Int, night: Boolean = false): List<String> {
+        val hallId = if (night) 1000034 else 1000001
+        val hallName = if (night) "建筑大师大本营" else "大本营"
+        val rule = catalog.rules.firstOrNull {
+            it.dataId == dataId && it.fromLevel == fromLevel && it.requiredHallId == hallId
+        } ?: return emptyList()
+        val items = world.groups.flatMap { it.items }
+        val buildings = rule.requiredBuildings.map { required ->
+            BuildingGap(
+                name = CocNames.of(required.dataId) ?: required.dataId.toString(),
+                requiredLevel = required.level,
+                // 同一种建筑有多座时按最高等级判断：游戏里只要有一座达标就能升。
+                currentLevel = items.filter { it.dataId == required.dataId }.maxOfOrNull { it.level } ?: 0,
+            )
+        }
+        return requirementGaps(
+            hallName = hallName,
+            requiredHallLevel = rule.requiredHallLevel,
+            hallLevel = hallLevelOf(world, night),
+            buildings = buildings,
+        )
+    }
+
+    /** 当前等级升到下一级的报价；没有目录数据或该段不参与升级时返回 null。 */
+    fun offerFor(dataId: Int, level: Int, night: Boolean = false): UpgradeOffer? {
+        val lane = laneFor(dataId) ?: return null
+        if (level < 0) return null
+        val hallId = if (night) 1000034 else 1000001
+        val rule = catalog.rules.firstOrNull {
+            it.dataId == dataId && it.fromLevel == level && it.requiredHallId == hallId
+        } ?: return null
+        val gold = rule.costs.filter { it.resource in GOLD_RESOURCES }.sumOf { it.amount }
+        val elixir = rule.costs.filter { it.resource in ELIXIR_RESOURCES }.sumOf { it.amount }
+        val dark = rule.costs.filter { it.resource in DARK_RESOURCES }.sumOf { it.amount }
+        return UpgradeOffer(
+            dataId = dataId,
+            name = CocNames.of(dataId) ?: dataId.toString(),
+            fromLevel = level,
+            targetLevel = level + 1,
+            durationSeconds = rule.durationSeconds,
+            costText = costText(rule),
+            gold = gold,
+            elixir = elixir,
+            dark = dark,
+            group = if (isBuilderUpgradeDataId(dataId)) GROUP_BUILDING else GROUP_ARMY,
+            lane = lane,
+            night = night,
+        )
+    }
+
+    /** 村庄里所有还能升一级的条目，按轨道、等级排序；前置条件没满足的排在最后。 */
+    fun offersFor(snapshot: VillageSnapshot, night: Boolean = false): List<UpgradeOffer> {
+        val world = if (night) snapshot.night else snapshot.home
+        val laneOrder = mapOf("worker" to 0, "lab" to 1, "pet" to 2)
+        return world.groups
+            .flatMap { group -> group.items }
+            .filter { it.level > 0 }
+            .filterNot { it.dataId in OBSTACLE_IDS || it.dataId in DECORATION_IDS }
+            .mapNotNull { offerFor(it.dataId, it.level, night) }
+            .distinctBy { it.dataId }
+            .map { offer -> offer.copy(unmet = unmetRequirements(world, offer.dataId, offer.fromLevel, night)) }
+            .sortedWith(compareBy({ it.blocked }, { laneOrder[it.lane] ?: 9 }, { it.fromLevel }, { it.name }))
+    }
+
+    private fun laneFor(dataId: Int): String? = when (dataId) {
+        in 1_000_000..1_999_999,
+        in 12_000_000..12_999_999,
+        in 28_000_000..28_999_999,
+        in 107_000_000..107_999_999,
+        -> "worker"
+        in 4_000_000..4_999_999,
+        in 26_000_000..26_999_999,
+        -> "lab"
+        in 73_000_000..73_999_999 -> "pet"
+        else -> null
+    }
+
+    private fun noUpgradeDetail(name: String, level: Int, reason: String): UpgradeDetail = UpgradeDetail(        name = name,
         currentLevel = level,
         nextLevel = level,
         costText = "—",
@@ -361,5 +526,9 @@ class UpgradeCatalog(context: Context) {
 
         /** 装饰 dataId 段：无等级、不可升级。 */
         val DECORATION_IDS = 18_000_000..18_009_999
+
+        val GOLD_RESOURCES = setOf("gold", "Gold", "builderGold", "Gold2", "BuilderGold")
+        val ELIXIR_RESOURCES = setOf("elixir", "Elixir", "builderElixir", "Elixir2", "BuilderElixir")
+        val DARK_RESOURCES = setOf("dark", "DarkElixir")
     }
 }

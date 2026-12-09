@@ -260,6 +260,76 @@ class NotificationDialogs(
             toast.show("免打扰已${if (it) "开启" else "关闭"}")
         }
         renderQuietHours()
+
+        val workerCard = sectionCard("工人与空闲提醒", "user")
+        root.addView(
+            workerCard,
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = Design.dp(activity, 16f)
+            },
+        )
+        // 游戏内建筑工人为 2 名起步、最多 6 名（含第 6 工人）。
+        val countLabels = (2..6).map { "$it 名" }.toTypedArray()
+        val countValues = (2..6).map(Int::toString).toTypedArray()
+        val countSelect = CustomSelect(
+            activity,
+            countLabels,
+            countValues,
+            repo.state.builderCount.toString(),
+            onSelected = { value ->
+                repo.update { builderCount = value.toInt() }
+                toast.show("已设为 ${value} 名建筑工人")
+            },
+        )
+        workerCard.addView(
+            Components.formField(activity, "建筑工人数量（含第 6 工人）", countSelect.view),
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = Design.dp(activity, 12f)
+            },
+        )
+        val idleRow = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, Design.dp(activity, 4f), 0, 0)
+            addView(
+                LinearLayout(activity).apply {
+                    orientation = LinearLayout.VERTICAL
+                    addView(Design.text(activity, "工人空闲提醒", 13f, Color.parseColor("#FFEEF2FB"), bold = true))
+                    addView(
+                        Design.text(activity, "有工人空着时每天提醒一次，并带上一条升级建议", 11f, Color.parseColor("#57E2EAFA")).apply {
+                            (layoutParams as? LinearLayout.LayoutParams)?.setMargins(0, Design.dp(activity, 5f), 0, 0)
+                        },
+                    )
+                },
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
+            )
+        }
+        val idleSwitch = PillSwitch(activity).apply {
+            contentDescription = "工人空闲提醒"
+            setCheckedSilently(repo.state.idleReminders)
+            addOnCheckedChangeListener { checked ->
+                repo.update { idleReminders = checked }
+                toast.show("工人空闲提醒已${if (checked) "开启" else "关闭"}")
+            }
+        }
+        idleRow.addView(idleSwitch)
+        workerCard.addView(
+            idleRow,
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = Design.dp(activity, 14f)
+            },
+        )
+        workerCard.addView(
+            Design.text(
+                activity,
+                "按计时条数估算：建筑和英雄占用工人，部队、法术占用实验室，战宠占用战宠小屋。",
+                10f,
+                Color.parseColor("#57E2EAFA"),
+            ),
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = Design.dp(activity, 10f)
+            },
+        )
         return root
     }
 

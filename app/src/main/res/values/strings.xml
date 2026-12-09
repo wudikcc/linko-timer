@@ -50,6 +50,12 @@
     <string name="widget_age_days">%1$d 天前</string>
     <string name="widget_name_untitled">未命名计时</string>
 
+    <!-- 桌面组件：工人看板 -->
+    <string name="widget_board_label">工人看板</string>
+    <string name="widget_board_desc">按完成时间列出当前账号的 4 项升级，一眼看到工人排期</string>
+    <string name="widget_board_title">工人看板 · %1$s</string>
+    <string name="widget_board_empty">暂无进行中的计时 · 点此打开临刻</string>
+
     <!-- 关于 -->
     <string name="about_title">关于临刻</string>
     <string name="about_subtitle">版本 %1$s · 非官方粉丝工具</string>

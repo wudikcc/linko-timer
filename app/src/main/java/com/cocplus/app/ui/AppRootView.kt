@@ -35,6 +35,7 @@ import com.cocplus.app.data.UpgradeCatalog
 import com.cocplus.app.data.isPending
 import com.cocplus.app.data.pendingTasks
 import com.cocplus.app.data.UpgradeDetail
+import com.cocplus.app.data.UpgradeOffer
 import com.cocplus.app.design.Design
 import com.cocplus.jsonimport.CocIcons
 import com.cocplus.jsonimport.VillageEntity
@@ -49,6 +50,18 @@ interface AppActions {
     fun openUpgradeDetail(detail: UpgradeDetail)
     fun about()
     fun toast(message: String)
+
+    /** 手动补录计时；prefill 非空时直接带入选中升级的名称与时长。 */
+    fun manualTask(prefill: UpgradeOffer? = null)
+
+    /** 升级详情：备注、收藏、加速、删除。 */
+    fun taskDetail(taskId: String)
+
+    /** 生成进度分享卡片。 */
+    fun shareProgress()
+
+    /** 桌面组件管理。 */
+    fun widgetManager()
 }
 
 class AppRootView @JvmOverloads constructor(
@@ -95,6 +108,9 @@ class AppRootView @JvmOverloads constructor(
     internal var worldContentHost: FrameLayout? = null
     internal val worldTabContentCache = mutableMapOf<String, View>()
     internal var knownSnapshot: Any? = repo.villageSnapshot
+    /** 剪贴板只在短时间内读一次：频繁读取会触发系统的「已粘贴」提示。 */
+    internal var clipboardCachedRaw: String? = null
+    internal var clipboardCheckedAt = 0L
 
     internal val stateListener: () -> Unit = {
         val snapshot = repo.villageSnapshot

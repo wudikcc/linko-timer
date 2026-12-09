@@ -12,6 +12,7 @@ import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.PopupWindow
+import android.widget.ScrollView
 import android.widget.TextView
 import com.cocplus.app.R
 import com.cocplus.app.design.Design
@@ -116,9 +117,9 @@ class CustomSelect(
                 cornerRadius = Design.dp(context, 14f).toFloat()
                 setColors(
                     intArrayOf(
-                        Color.parseColor("#F21B2230"),
-                        Color.parseColor("#EE0A0F1A"),
-                        Color.parseColor("#EB080D15"),
+                        Color.parseColor("#FF1B2230"),
+                        Color.parseColor("#FF0A0F1A"),
+                        Color.parseColor("#FF080D15"),
                     ),
                 )
                 orientation = GradientDrawable.Orientation.TL_BR
@@ -199,7 +200,28 @@ class CustomSelect(
             options.add(row)
         }
 
-        popup = PopupWindow(list, trigger.width, ViewGroup.LayoutParams.WRAP_CONTENT, true).apply {
+        // 选项较多（例如建筑工人 2–6 名）且浮层靠近屏幕底部时，窗口会被裁掉导致最后几项点不到：
+        // 套一层滚动容器，并按上下可用空间限制高度，必要时改为向上弹出。
+        val contentHeight = Design.dp(context, 37f) * labels.size + Design.dp(context, 12f)
+        val location = IntArray(2)
+        trigger.getLocationOnScreen(location)
+        val screenHeight = context.resources.displayMetrics.heightPixels
+        val spaceBelow = screenHeight - (location[1] + trigger.height) - Design.dp(context, 12f)
+        val spaceAbove = location[1] - Design.dp(context, 12f)
+        val minHeight = Design.dp(context, 120f)
+        val showAbove = spaceBelow < Design.dp(context, 160f) && spaceAbove > spaceBelow
+        val available = (if (showAbove) spaceAbove else spaceBelow).coerceAtLeast(minHeight)
+        val popupHeight = contentHeight.coerceAtMost(available)
+
+        val scroll = ScrollView(context).apply {
+            isVerticalScrollBarEnabled = false
+            addView(
+                list,
+                ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT),
+            )
+        }
+
+        popup = PopupWindow(scroll, trigger.width, popupHeight, true).apply {
             isOutsideTouchable = true
             setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
             animationStyle = android.R.style.Animation_Dialog
@@ -210,7 +232,8 @@ class CustomSelect(
         }
         expanded = true
         arrow.animate().rotation(180f).setDuration(200).start()
-        popup?.showAsDropDown(trigger, 0, Design.dp(context, 7f))
+        val offsetY = if (showAbove) -(trigger.height + popupHeight + Design.dp(context, 7f)) else Design.dp(context, 7f)
+        popup?.showAsDropDown(trigger, 0, offsetY)
         list.post {
             val index = values.indexOf(selectedValue).coerceAtLeast(0)
             options[index].requestFocus()

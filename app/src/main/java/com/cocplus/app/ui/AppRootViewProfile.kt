@@ -224,8 +224,11 @@ import com.cocplus.jsonimport.VillageEntity
                         profilePanel = "notifications"
                         renderCard()
                     })
-                    addView(menuRow("window", "桌面组件管理", "t-gold", pendingTag = "未开发") {
-                        actions?.toast("「桌面组件管理」功能尚未开发，敬请期待")
+                    addView(menuRow("window", "桌面组件", "t-gold") {
+                        actions?.widgetManager()
+                    })
+                    addView(menuRow("spark", "分享进度卡片", "t-gold") {
+                        actions?.shareProgress()
                     })
                     addView(menuRow("spark", "主题切换", "t-gold", pendingTag = "未开发") {
                         actions?.toast("「主题切换」功能尚未开发，敬请期待")

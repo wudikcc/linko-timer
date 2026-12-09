@@ -23,6 +23,7 @@ import com.cocplus.app.R
 import com.cocplus.app.data.AppAccount
 import com.cocplus.app.data.AppStateRepository
 import com.cocplus.app.data.GROUP_BUILDING
+import com.cocplus.app.data.IdleAdvisor
 import com.cocplus.app.data.ReminderSync
 import com.cocplus.app.data.pendingTasks
 import com.cocplus.app.data.UpgradeDetail
@@ -263,16 +264,39 @@ class AccountDialogs(
                     val worldTag = account.villageSnapshotRaw
                         ?.let { VillageSnapshotCodec.decode(it)?.tag }
                         ?.takeIf { it.isNotBlank() }
+                    val pendingNow = account.pendingTasks()
+                    val nextTask = pendingNow.minByOrNull { it.endAtMillis }
+                    val idleWorkers = IdleAdvisor.idleBuilders(account, repo.state)
                     addView(
-                        Design.text(
-                            activity,
-                            "${account.pendingTasks().size} 项计时${worldTag?.let { " · 世界编号 $it" } ?: ""}${if (current) " · 当前账号" else ""}",
-                            10.5f,
-                            Color.parseColor("#57E2EAFA"),
-                        ).apply {
-                            (layoutParams as? LinearLayout.LayoutParams)?.setMargins(0, Design.dp(activity, 4f), 0, 0)
+                        LinearLayout(activity).apply {
+                            orientation = LinearLayout.HORIZONTAL
+                            gravity = Gravity.CENTER_VERTICAL
+                            addView(Visuals.iconPill(activity, "clock", "${pendingNow.size} 项", "gold", 8.5f))
+                            nextTask?.let { task ->
+                                addView(
+                                    Visuals.iconPill(activity, "bolt", "下次 ${Design.formatRemaining(task.endAtMillis)}", "sky", 8.5f),
+                                    LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                                        marginStart = Design.dp(activity, 6f)
+                                    },
+                                )
+                            }
+                        },
+                        LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                            topMargin = Design.dp(activity, 6f)
                         },
                     )
+                    val subParts = buildList {
+                        worldTag?.let { add("世界编号 $it") }
+                        if (idleWorkers > 0) add("$idleWorkers 名工人空闲")
+                        if (current) add("当前账号")
+                    }
+                    if (subParts.isNotEmpty()) {
+                        addView(
+                            Design.text(activity, subParts.joinToString(" · "), 9f, Color.parseColor("#57E2EAFA")).apply {
+                                (layoutParams as? LinearLayout.LayoutParams)?.setMargins(0, Design.dp(activity, 5f), 0, 0)
+                            },
+                        )
+                    }
                 },
                 LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
                     setMargins(Design.dp(activity, 12f), 0, Design.dp(activity, 12f), 0)
