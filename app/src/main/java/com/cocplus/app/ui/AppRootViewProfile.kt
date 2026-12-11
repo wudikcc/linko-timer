@@ -64,26 +64,34 @@ import com.cocplus.jsonimport.VillageEntity
     }
     internal fun AppRootView.addTabletProfileContent(container: LinearLayout) {
         container.addView(
-            LinearLayout(context).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                addView(
-                    LinearLayout(context).apply {
-                        orientation = LinearLayout.VERTICAL
-                        addView(eyebrow("SETTINGS"))
-                        addView(
-                            Design.text(context, "设置", 25f, Color.parseColor("#FFEEF2FB"), bold = true).apply {
-                                (layoutParams as? LinearLayout.LayoutParams)?.setMargins(0, Design.dp(context, 6f), 0, 0)
-                            },
-                        )
-                        addView(
-                            Design.text(context, "账号、通知与偏好设置", 11.5f, Color.parseColor("#99E2EAFA")).apply {
-                                (layoutParams as? LinearLayout.LayoutParams)?.setMargins(0, Design.dp(context, 5f), 0, 0)
-                            },
-                        )
-                    },
-                    LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
-                )
+            when (profilePanel) {
+                "accounts" -> buildSubPageHeader("ACCOUNT", "账号管理", "点击账号切换，右侧更多可重命名或删除") {
+                    closeProfilePanel()
+                }
+                "notifications" -> buildSubPageHeader("NOTICE", "通知与提醒", "控制任务完成时的系统通知") {
+                    closeProfilePanel()
+                }
+                else -> LinearLayout(context).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    addView(
+                        LinearLayout(context).apply {
+                            orientation = LinearLayout.VERTICAL
+                            addView(eyebrow("SETTINGS"))
+                            addView(
+                                Design.text(context, "设置", 25f, Color.parseColor("#FFEEF2FB"), bold = true).apply {
+                                    (layoutParams as? LinearLayout.LayoutParams)?.setMargins(0, Design.dp(context, 6f), 0, 0)
+                                },
+                            )
+                            addView(
+                                Design.text(context, "账号、通知与偏好设置", 11.5f, Color.parseColor("#99E2EAFA")).apply {
+                                    (layoutParams as? LinearLayout.LayoutParams)?.setMargins(0, Design.dp(context, 5f), 0, 0)
+                                },
+                            )
+                        },
+                        LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
+                    )
+                }
             },
         )
         tabletScroll = ScrollView(context).apply {
@@ -92,7 +100,7 @@ import com.cocplus.jsonimport.VillageEntity
                 LinearLayout(context).apply {
                     orientation = LinearLayout.VERTICAL
                     setPadding(0, Design.dp(context, 18f), 0, 0)
-                    addProfileContent(this, "tablet")
+                    addProfileContent(this)
                     layoutParams = FrameLayout.LayoutParams(Design.dp(context, 720f), ViewGroup.LayoutParams.WRAP_CONTENT)
                 },
                 FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
@@ -116,13 +124,17 @@ import com.cocplus.jsonimport.VillageEntity
             setPadding(Design.dp(context, 20f), Design.dp(context, 16f), Design.dp(context, 20f), Design.dp(context, 16f))
             addView(
                 FrameLayout(context).apply {
-                    layoutParams = LinearLayout.LayoutParams(Design.dp(context, 42f), Design.dp(context, 42f))
-                    background = Components.glass(context, 12f)
+                    layoutParams = LinearLayout.LayoutParams(Design.dp(context, 36f), Design.dp(context, 36f))
+                    // 返回是导航而不是条目：只留一层极淡的触摸底，不做描边卡片。
+                    background = GradientDrawable().apply {
+                        shape = GradientDrawable.OVAL
+                        setColor(Color.parseColor("#0DFFFFFF"))
+                    }
                     isClickable = true
                     Design.focusable(this)
                     contentDescription = "返回设置"
                     addView(
-                        Components.icon(context, "chev", 20f, Color.parseColor("#FFFFC46B")).apply {
+                        Components.icon(context, "chev", 19f, Color.parseColor("#FFFFC46B")).apply {
                             rotation = 180f
                             layoutParams = FrameLayout.LayoutParams(
                                 ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -155,96 +167,61 @@ import com.cocplus.jsonimport.VillageEntity
             )
         }
 
-    internal fun AppRootView.addProfileContent(container: LinearLayout, device: String) {
-        var cardView: View? = null
-
-        fun backRow(title: String, hint: String, onBack: () -> Unit): View = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            background = Components.glass(context, 16f)
-            setPadding(Design.dp(context, 12f), Design.dp(context, 12f), Design.dp(context, 12f), Design.dp(context, 12f))
-            isClickable = true
-            Design.focusable(this)
-            addView(
-                FrameLayout(context).apply {
-                    layoutParams = LinearLayout.LayoutParams(Design.dp(context, 38f), Design.dp(context, 38f))
-                    background = Components.glass(context, 12f)
-                    addView(Components.icon(context, "chev", 18f, Color.parseColor("#FFFFC46B")).apply {
-                        rotation = 180f
-                        layoutParams = FrameLayout.LayoutParams(
-                            ViewGroup.LayoutParams.WRAP_CONTENT,
-                            ViewGroup.LayoutParams.WRAP_CONTENT,
-                            Gravity.CENTER,
-                        )
-                    })
-                },
-            )
-            addView(
-                Design.text(context, title, 13f, Color.parseColor("#FFEEF2FB"), bold = true),
-                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                    leftMargin = Design.dp(context, 12f)
-                },
-            )
-            addView(Design.text(context, hint, 10f, Color.parseColor("#57E2EAFA")))
-            setOnClickListener { onBack() }
+    /** 设置主页：一组菜单行共用一张玻璃卡。 */
+    internal fun AppRootView.buildProfileMenuCard(): View =
+        LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            background = Components.glass(context, 22f)
+            setPadding(Design.dp(context, 4f), Design.dp(context, 4f), Design.dp(context, 4f), Design.dp(context, 4f))
+            addView(menuRow("user", "账号管理", "t-gold") { openProfilePanel("accounts") })
+            addView(menuRow("bell", "通知与提醒", "t-gold") { openProfilePanel("notifications") })
+            addView(menuRow("window", "桌面组件", "t-gold") { actions?.widgetManager() })
+            addView(menuRow("spark", "分享进度卡片", "t-gold") { actions?.shareProgress() })
+            addView(menuRow("spark", "主题切换", "t-gold", pendingTag = "未开发") {
+                actions?.toast("「主题切换」功能尚未开发，敬请期待")
+            })
+            addView(menuRow("info", "关于", "t-gold") { actions?.about() })
         }
 
-        fun renderCard() {
-            cardView?.let { container.removeView(it) }
-            val built: View = when (profilePanel) {
-                "accounts" -> LinearLayout(context).apply {
-                    orientation = LinearLayout.VERTICAL
-                    addView(
-                        backRow("账号管理", "点击账号切换") { profilePanel = "menu"; renderCard() },
-                        LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                            bottomMargin = Design.dp(context, 10f)
-                        },
-                    )
-                    actions?.accountsPage { profilePanel = "menu"; renderCard() }?.let { addView(it) }
-                }
-                "notifications" -> LinearLayout(context).apply {
-                    orientation = LinearLayout.VERTICAL
-                    addView(
-                        backRow("通知与提醒", "提醒设置") { profilePanel = "menu"; renderCard() },
-                        LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                            bottomMargin = Design.dp(context, 10f)
-                        },
-                    )
-                    actions?.notificationsPage()?.let { addView(it) }
-                }
-                else -> LinearLayout(context).apply {
-                    orientation = LinearLayout.VERTICAL
-                    background = Components.glass(context, 22f)
-                    setPadding(Design.dp(context, 4f), Design.dp(context, 4f), Design.dp(context, 4f), Design.dp(context, 4f))
-                    addView(menuRow("user", "账号管理", "t-gold") {
-                        profilePanel = "accounts"
-                        renderCard()
-                    })
-                    addView(menuRow("bell", "通知与提醒", "t-gold") {
-                        profilePanel = "notifications"
-                        renderCard()
-                    })
-                    addView(menuRow("window", "桌面组件", "t-gold") {
-                        actions?.widgetManager()
-                    })
-                    addView(menuRow("spark", "分享进度卡片", "t-gold") {
-                        actions?.shareProgress()
-                    })
-                    addView(menuRow("spark", "主题切换", "t-gold", pendingTag = "未开发") {
-                        actions?.toast("「主题切换」功能尚未开发，敬请期待")
-                    })
-                    addView(menuRow("info", "关于", "t-gold") { actions?.about() })
-                }
-            }
-            container.addView(
-                built,
-                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                    topMargin = Design.dp(context, if (profilePanel == "menu") 12f else 4f)
-                },
-            )
-            cardView = built
+    /**
+     * 二级面板的 header：返回键裸放在标题左侧，标题换成当前面板名。
+     * 导航属于页面骨架，不再单独占一张卡片，避免和内容抢层级。
+     */
+    internal fun AppRootView.buildProfileHeader(): View = when (profilePanel) {
+        "accounts" -> buildSubPageHeader("ACCOUNT", "账号管理", "点击账号切换，右侧更多可重命名或删除") {
+            closeProfilePanel()
         }
-        renderCard()
+        "notifications" -> buildSubPageHeader("NOTICE", "通知与提醒", "控制任务完成时的系统通知") {
+            closeProfilePanel()
+        }
+        else -> buildPhoneProfileHeader()
+    }
+
+    /** 切换设置页内的二级面板：整页重建以同步 header 与内容，并回到顶部。 */
+    internal fun AppRootView.openProfilePanel(panel: String) {
+        if (profilePanel == panel) return
+        profilePanel = panel
+        phoneScroll?.scrollTo(0, 0)
+        tabletScroll?.scrollTo(0, 0)
+        phoneScrollTop = 0
+        tabletScrollTop = 0
+        refreshPage("profile")
+    }
+
+    internal fun AppRootView.closeProfilePanel() = openProfilePanel("menu")
+
+    internal fun AppRootView.addProfileContent(container: LinearLayout) {
+        val area: View = when (profilePanel) {
+            "accounts" -> actions?.accountsPage { closeProfilePanel() } ?: buildProfileMenuCard()
+            "notifications" -> actions?.notificationsPage() ?: buildProfileMenuCard()
+            else -> buildProfileMenuCard()
+        }
+        container.addView(
+            area,
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = Design.dp(context, if (profilePanel == "menu") 12f else 8f)
+            },
+        )
     }
 
     internal fun AppRootView.decoratedTitle(title: String, textSize: Float, textColor: Int): View =

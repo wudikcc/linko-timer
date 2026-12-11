@@ -108,6 +108,12 @@ class AppRootView @JvmOverloads constructor(
     internal var worldTabBarView: View? = null
     internal var worldContentHost: FrameLayout? = null
     internal val worldTabContentCache = mutableMapOf<String, View>()
+    /**
+     * 本轮构建世界页时已经「分配」出去的计时任务 id。
+     * 同 dataId、同等级的多座建筑在界面上完全一样，分不出哪一座在升，
+     * 所以只把「正在升级」给按顺序排在第一名的那张卡。
+     */
+    internal val ongoingClaimedTaskIds = mutableSetOf<String>()
     internal var knownSnapshot: Any? = repo.villageSnapshot
     /** 剪贴板只在短时间内读一次：频繁读取会触发系统的「已粘贴」提示。 */
     internal var clipboardCachedRaw: String? = null
@@ -192,8 +198,7 @@ class AppRootView @JvmOverloads constructor(
     fun handleBack(): Boolean {
         val page = if (isTablet) repo.state.tabletPage else repo.state.phonePage
         if (page == "profile" && profilePanel != "menu") {
-            resetProfilePanel()
-            refreshPage(page)
+            closeProfilePanel()
             return true
         }
         if (page in setOf("accounts", "notifications")) {
@@ -402,7 +407,7 @@ class AppRootView @JvmOverloads constructor(
             "notifications" -> buildSubPageHeader("NOTICE", "通知与提醒", "控制任务完成时的系统通知") {
                 navigatePhone("profile")
             }
-            else -> buildPhoneProfileHeader()
+            else -> buildProfileHeader()
         }
         val scroll = ScrollView(context).apply {
             isVerticalScrollBarEnabled = false
@@ -420,7 +425,7 @@ class AppRootView @JvmOverloads constructor(
                         "world" -> addWorldPlaceholder(this)
                         "accounts" -> actions?.accountsPage { navigatePhone("profile") }?.let { addView(it) }
                         "notifications" -> actions?.notificationsPage()?.let { addView(it) }
-                        else -> addProfileContent(this, "phone")
+                        else -> addProfileContent(this)
                     }
                 },
                 FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT),

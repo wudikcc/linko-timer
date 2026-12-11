@@ -6,11 +6,17 @@ import android.content.res.ColorStateList
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
 import android.os.Handler
 import android.os.Looper
 import android.os.Process
+import android.text.SpannableString
+import android.text.Spanned
 import android.text.TextUtils
+import android.text.style.ForegroundColorSpan
+import android.text.style.RelativeSizeSpan
 import android.util.AttributeSet
 import android.util.LruCache
 import android.view.Gravity
@@ -39,6 +45,7 @@ import com.cocplus.app.data.UpgradeDetail
 import com.cocplus.app.design.Design
 import com.cocplus.jsonimport.CocIcons
 import com.cocplus.jsonimport.VillageEntity
+import com.cocplus.jsonimport.VillageSnapshotCodec
 import com.cocplus.jsonimport.VillageWorld
 
     internal data class WorldCapacity(val gold: Long, val elixir: Long, val dark: Long = 0)
@@ -150,11 +157,11 @@ import com.cocplus.jsonimport.VillageWorld
         )
     }
 
-    internal fun AppRootView.bindUpgradeClick(view: View, item: VillageEntity, night: Boolean) {
+    internal fun AppRootView.bindUpgradeClick(view: View, item: VillageEntity, night: Boolean, ongoingEnd: Long) {
         view.isClickable = true
         Design.focusable(view)
         view.setOnClickListener {
-            actions?.openUpgradeDetail(upgradeDetailFor(item, night), ongoingUpgradeEnd(item, night))
+            actions?.openUpgradeDetail(upgradeDetailFor(item, night), ongoingEnd)
         }
     }
     /** 装备走矿石升级、不占工人/实验室，按需求不显示「可升」标签。 */
@@ -164,10 +171,11 @@ import com.cocplus.jsonimport.VillageWorld
      * 与升级详情弹窗使用同一套判定：
      * 正在跑的这一级给「正在升级」；能升给「可升级」；前置建筑在当前本等级下升得动才给「需前置」；
      * 要更高本、或前置本身被大本营卡住，就是现在升不了，不给角标。
+     * ongoingEnd 由 [claimOngoingUpgrade] 在构建这张卡时算好，避免同一张卡既显示进度又能升。
      */
-    internal fun AppRootView.upgradeBadgeSpec(item: VillageEntity, night: Boolean): UpgradeBadgeSpec? {
+    internal fun AppRootView.upgradeBadgeSpec(item: VillageEntity, night: Boolean, ongoingEnd: Long): UpgradeBadgeSpec? {
         // 计时里的优先级最高：同一格既满足升级条件又正在升，应该显示「正在升级」。
-        if (ongoingUpgradeEnd(item, night) > 0L) return UPGRADING_BADGE
+        if (ongoingEnd > 0L) return UPGRADING_BADGE
         if (item.dataId in EQUIPMENT_ID_RANGE) return null
         val detail = upgradeDetailFor(item, night)
         if (detail.isBuild) return null
@@ -182,14 +190,21 @@ import com.cocplus.jsonimport.VillageWorld
      * 这一格现在有没有正在跑的升级，返回结束时刻（没有则 0）。
      * 任务里的 level 记的是「升级前的等级」，必须连等级一起比，
      * 否则刚升完的那一级会被当成还在升。
+     *
+     * 同一级的多座建筑（导出里各占一条）在界面上名字、等级一模一样，没法分辨是哪一座，
+     * 因此任务只能一次性「发」给排在最前面的那张卡：领过的任务 id 记账，
+     * 后面同款卡就当作没在升，正常回落成「可升级」。
      */
-    internal fun AppRootView.ongoingUpgradeEnd(item: VillageEntity, night: Boolean): Long {
+    internal fun AppRootView.claimOngoingUpgrade(item: VillageEntity, night: Boolean): Long {
         val now = System.currentTimeMillis()
-        return repo.currentAccount().pendingTasks(now)
-            .firstOrNull {
-                it.dataId == item.dataId && it.level == item.level && it.isNightWorld() == night
-            }
-            ?.endAtMillis ?: 0L
+        val match = repo.currentAccount().pendingTasks(now).firstOrNull {
+            it.dataId == item.dataId &&
+                it.level == item.level &&
+                it.isNightWorld() == night &&
+                it.id !in ongoingClaimedTaskIds
+        } ?: return 0L
+        ongoingClaimedTaskIds += match.id
+        return match.endAtMillis
     }
 
     internal fun AppRootView.upgradeBadgeView(spec: UpgradeBadgeSpec): View =
@@ -291,6 +306,8 @@ import com.cocplus.jsonimport.VillageWorld
 
     internal fun AppRootView.buildWorldContent(tab: String): LinearLayout = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
+        // 每次重建整页都重新分配计时任务，否则「正在升级」会一直挂在重建前的第一张卡上。
+        ongoingClaimedTaskIds.clear()
         val world = if (tab == "night") repo.villageSnapshot?.night else repo.villageSnapshot?.home
         if (world == null || world.groups.isEmpty()) {
             addView(
@@ -363,7 +380,7 @@ import com.cocplus.jsonimport.VillageWorld
             ),
         )
         orientation = GradientDrawable.Orientation.TL_BR
-        setStroke(Design.dp(context, 1f), Color.parseColor(if (gold) "#4DFFC46B" else "#20FFFFFF"))
+        setStroke(Design.dp(context, 1f), Color.parseColor(if (gold) "#59FFC46B" else "#20FFFFFF"))
     }
 
     internal fun AppRootView.worldEmptyCard(): View = LinearLayout(context).apply {
@@ -452,9 +469,10 @@ import com.cocplus.jsonimport.VillageWorld
         orientation = LinearLayout.VERTICAL
         val tone = worldTone(groupKey)
         if (townHall != null && capacity != null) {
+            val hallOngoing = claimOngoingUpgrade(townHall, night)
             addView(
-                worldTownHallCard(townHall, tone, capacity, night).apply {
-                    bindUpgradeClick(this, townHall, night)
+                worldTownHallCard(townHall, tone, capacity, night, hallOngoing).apply {
+                    bindUpgradeClick(this, townHall, night, hallOngoing)
                 },
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                     bottomMargin = Design.dp(context, 6f)
@@ -467,9 +485,11 @@ import com.cocplus.jsonimport.VillageWorld
                 LinearLayout(context).apply {
                     orientation = LinearLayout.HORIZONTAL
                     row.forEachIndexed { colIndex, item ->
+                        // 任务按卡片顺序发放：领到的那张显示「正在升级」，同款的其他卡回落成常规角标。
+                        val ongoing = claimOngoingUpgrade(item, night)
                         addView(
-                            worldItemCard(item, tone, night).apply {
-                                bindUpgradeClick(this, item, night)
+                            worldItemCard(item, tone, night, ongoing).apply {
+                                bindUpgradeClick(this, item, night, ongoing)
                             },
                             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
                                 if (colIndex > 0) leftMargin = Design.dp(context, 8f)
@@ -492,132 +512,250 @@ import com.cocplus.jsonimport.VillageWorld
         }
     }
 
+    /**
+     * 卡片按压反馈：背景是可绘制对象时没有 ripple，点上去毫无反应。
+     * 把卡片底作为 ripple 的内容层，mask 用同圆角矩形，按压光晕不会溢出圆角。
+     */
+    internal fun AppRootView.cardSurface(content: Drawable, radiusDp: Float): RippleDrawable = RippleDrawable(
+        ColorStateList.valueOf(Color.parseColor("#26FFFFFF")),
+        content,
+        GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = Design.dp(context, radiusDp).toFloat()
+            setColor(Color.WHITE)
+        },
+    )
+
+    /**
+     * 单格储量：[色点 + 字段名] 一行，数值一行。
+     * 数值走等宽数字，「万」是单位、降一档字号与不透明度，避免「1400万」四个字符等权。
+     */
     internal fun AppRootView.capacityCell(label: String, value: String, color: String): View =
         LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            addView(Design.text(context, label, 10f, Color.parseColor("#99E2EAFA")))
             addView(
-                Design.text(context, value, 12f, Color.parseColor(color), bold = true).apply {
+                LinearLayout(context).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    addView(
+                        View(context).apply {
+                            background = GradientDrawable().apply {
+                                shape = GradientDrawable.OVAL
+                                setColor(Color.parseColor(color))
+                            }
+                        },
+                        LinearLayout.LayoutParams(Design.dp(context, 5f), Design.dp(context, 5f)),
+                    )
+                    addView(
+                        Design.text(context, label, 10f, Color.parseColor("#8CE2EAFA")).apply { maxLines = 1 },
+                        LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.WRAP_CONTENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ).apply { leftMargin = Design.dp(context, 5f) },
+                    )
+                },
+            )
+            addView(
+                Design.text(context, value, 12.5f, Color.parseColor(color), bold = true).apply {
+                    fontFeatureSettings = "tnum"
+                    if (value.endsWith("万")) {
+                        val unit = SpannableString(value)
+                        unit.setSpan(
+                            RelativeSizeSpan(0.82f),
+                            value.length - 1,
+                            value.length,
+                            Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
+                        )
+                        unit.setSpan(
+                            ForegroundColorSpan(Color.parseColor(color) and 0x00FFFFFF or 0x99000000.toInt()),
+                            value.length - 1,
+                            value.length,
+                            Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
+                        )
+                        text = unit
+                    }
                     layoutParams = LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.WRAP_CONTENT,
                         ViewGroup.LayoutParams.WRAP_CONTENT,
-                    ).apply { topMargin = Design.dp(context, 2f) }
+                    ).apply { topMargin = Design.dp(context, 3f) }
                 },
             )
         }
 
+    /** 当前账号快照里的世界编号（形如 #L8RUYLGCG）；未导入村庄时返回 null。 */
+    internal fun AppRootView.worldTagOfCurrentAccount(): String? = runCatching {
+        repo.currentAccount().villageSnapshotRaw
+            ?.takeIf { it.isNotEmpty() }
+            ?.let { VillageSnapshotCodec.decode(it)?.tag }
+            ?.takeIf { it.isNotBlank() }
+    }.getOrNull()
+
+    /**
+     * 大本营主卡：三段式骨架 —— 头部（图标 + 名称，角标紧跟名称）/ 储量分组标签 / 等分数据带。
+     * 内边距跟着 20dp 圆角放大，避免内容贴边。
+     */
     internal fun AppRootView.worldTownHallCard(
         item: VillageEntity,
         tone: String,
         capacity: WorldCapacity,
         night: Boolean,
+        ongoingEnd: Long,
     ): View = FrameLayout(context).apply {
-        background = worldGlassCard(gold = true)
-        val badgeSpec = upgradeBadgeSpec(item, night)
+        background = cardSurface(worldGlassCard(gold = true), 20f)
+        // 主卡不显示「可升级」：大本营能升是常态，胶囊跟在标题旁只是噪音。
+        // 「正在升级」「需前置」仍带信息量，保留。
+        val badgeSpec = upgradeBadgeSpec(item, night, ongoingEnd)?.takeIf { it != READY_BADGE }
         addView(
             LinearLayout(context).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                minimumHeight = Design.dp(context, 110f)
+                orientation = LinearLayout.VERTICAL
                 setPadding(
-                    Design.dp(context, 12f),
-                    Design.dp(context, 10f),
-                    Design.dp(context, 12f),
-                    Design.dp(context, 10f),
-                )
-                addView(
-                    FrameLayout(context).apply {
-                        layoutParams = LinearLayout.LayoutParams(Design.dp(context, 64f), Design.dp(context, 64f))
-                        background = Design.iconBoxDrawable(context, tone, 16f)
-                        addView(
-                            ImageView(context).apply {
-                                layoutParams = FrameLayout.LayoutParams(Design.dp(context, 54f), Design.dp(context, 54f), Gravity.CENTER)
-                                scaleType = ImageView.ScaleType.FIT_CENTER
-                                CocIcons.assetPath(item.dataId, item.level)?.let { path ->
-                                    cachedIcon(path)?.let { setImageBitmap(it) }
-                                }
-                            },
-                        )
-                    },
+                    Design.dp(context, 16f),
+                    Design.dp(context, 14f),
+                    Design.dp(context, 16f),
+                    Design.dp(context, 14f),
                 )
                 addView(
                     LinearLayout(context).apply {
-                        orientation = LinearLayout.VERTICAL
-                        // 名称行：「可升级」角标与名称同一行、同一高度，跟在名称右侧。
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
                         addView(
-                            LinearLayout(context).apply {
-                                orientation = LinearLayout.HORIZONTAL
-                                gravity = Gravity.CENTER_VERTICAL
-                                addView(
-                                    Design.text(
-                                        context,
-                                        // 夜世界大本营在国服叫「建筑大师大本营」，不能和家乡的「大本营」混用。
-                                        if (night) "${item.level}级建筑大师大本营" else "${item.level}级大本营",
-                                        16f,
-                                        Color.parseColor("#FFEEF2FB"),
-                                        bold = true,
-                                    ).apply {
-                                        maxLines = 1
-                                        ellipsize = TextUtils.TruncateAt.END
-                                        gravity = Gravity.CENTER_VERTICAL
-                                    },
-                                    LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
-                                )
-                                if (badgeSpec != null) {
-                                    addView(
-                                        upgradeBadgeView(badgeSpec),
-                                        LinearLayout.LayoutParams(
-                                            ViewGroup.LayoutParams.WRAP_CONTENT,
-                                            ViewGroup.LayoutParams.WRAP_CONTENT,
-                                        ).apply { leftMargin = Design.dp(context, 8f) },
-                                    )
+                            FrameLayout(context).apply {
+                                layoutParams = LinearLayout.LayoutParams(Design.dp(context, 64f), Design.dp(context, 64f))
+                                // 主卡底本身就是金色渐变，图标盒再用 tone 的 13% 金会叠成浑浊土黄，
+                                // 外加 22% 黑描边像凹陷 —— 这里换中性底 + 淡金描边，让盒子浮在卡面上。
+                                background = GradientDrawable().apply {
+                                    shape = GradientDrawable.RECTANGLE
+                                    cornerRadius = Design.dp(context, 18f).toFloat()
+                                    setColor(Color.parseColor("#14FFFFFF"))
+                                    setStroke(Design.dp(context, 1f), Color.parseColor("#45FFC46B"))
                                 }
+                                addView(
+                                    ImageView(context).apply {
+                                        layoutParams = FrameLayout.LayoutParams(
+                                            Design.dp(context, 58f),
+                                            Design.dp(context, 58f),
+                                            Gravity.CENTER,
+                                        )
+                                        scaleType = ImageView.ScaleType.FIT_CENTER
+                                        CocIcons.assetPath(item.dataId, item.level)?.let { path ->
+                                            cachedIcon(path)?.let { setImageBitmap(it) }
+                                        }
+                                    },
+                                )
                             },
-                            LinearLayout.LayoutParams(
-                                ViewGroup.LayoutParams.MATCH_PARENT,
-                                ViewGroup.LayoutParams.WRAP_CONTENT,
-                            ),
                         )
                         addView(
                             LinearLayout(context).apply {
                                 orientation = LinearLayout.VERTICAL
-                                addView(
-                                    Design.text(context, "最大储量", 10.5f, Color.parseColor("#99E2EAFA"), bold = true),
-                                )
+                                gravity = Gravity.CENTER_VERTICAL
                                 addView(
                                     LinearLayout(context).apply {
                                         orientation = LinearLayout.HORIZONTAL
+                                        gravity = Gravity.CENTER_VERTICAL
                                         addView(
-                                            capacityCell(if (night) "建筑大师金币" else "金币", formatCapacity(capacity.gold), "#FFFFC46B"),
-                                            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
-                                        )
-                                        addView(
-                                            capacityCell(if (night) "建筑大师圣水" else "圣水", formatCapacity(capacity.elixir), "#FFD58CFF"),
-                                            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                                                leftMargin = Design.dp(context, 4f)
+                                            Design.text(
+                                                context,
+                                                // 夜世界大本营在国服叫「建筑大师大本营」，不能和家乡的「大本营」混用。
+                                                if (night) "${item.level}级建筑大师大本营" else "${item.level}级大本营",
+                                                16f,
+                                                Color.parseColor("#FFEEF2FB"),
+                                                bold = true,
+                                            ).apply {
+                                                maxLines = 1
+                                                ellipsize = TextUtils.TruncateAt.END
+                                                gravity = Gravity.CENTER_VERTICAL
                                             },
+                                            LinearLayout.LayoutParams(
+                                                ViewGroup.LayoutParams.WRAP_CONTENT,
+                                                ViewGroup.LayoutParams.WRAP_CONTENT,
+                                            ),
                                         )
-                                        if (!night) {
+                                        if (badgeSpec != null) {
                                             addView(
-                                                capacityCell("暗黑重油", formatCapacity(capacity.dark), "#FF5FE3C0"),
-                                                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                                                    leftMargin = Design.dp(context, 4f)
-                                                },
+                                                upgradeBadgeView(badgeSpec),
+                                                LinearLayout.LayoutParams(
+                                                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                                                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                                                ).apply { leftMargin = Design.dp(context, 8f) },
                                             )
                                         }
+                                        addView(
+                                            View(context),
+                                            LinearLayout.LayoutParams(0, 1, 1f),
+                                        )
                                     },
-                                    LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                                        topMargin = Design.dp(context, 4f)
-                                    },
+                                    LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT),
                                 )
+                                // 第二行：世界编号。原来这块位置空着（角标去掉后更明显），
+                                // 补一条静态弱色信息，既不抢标题，也让这一行不再是一个洞。
+                                worldTagOfCurrentAccount()?.let { tag ->
+                                    addView(
+                                        Design.text(context, "世界编号 $tag", 9.5f, Color.parseColor("#66E2EAFA")).apply {
+                                            letterSpacing = 0.02f
+                                            maxLines = 1
+                                            ellipsize = TextUtils.TruncateAt.END
+                                        },
+                                        LinearLayout.LayoutParams(
+                                            ViewGroup.LayoutParams.WRAP_CONTENT,
+                                            ViewGroup.LayoutParams.WRAP_CONTENT,
+                                        ).apply { topMargin = Design.dp(context, 4f) },
+                                    )
+                                }
                             },
-                            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                                topMargin = Design.dp(context, 6f)
+                            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                                leftMargin = Design.dp(context, 14f)
                             },
                         )
                     },
-                    LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                        leftMargin = Design.dp(context, 12f)
+                    LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT),
+                )
+                addView(
+                    Design.text(context, "最大储量", 9.5f, Color.parseColor("#66E2EAFA")).apply {
+                        layoutParams = LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.WRAP_CONTENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ).apply {
+                            // 和数据带内容的左边缘对齐（带内 12dp 内边距），否则两处会错开 12dp。
+                            leftMargin = Design.dp(context, 12f)
+                            topMargin = Design.dp(context, 10f)
+                        }
+                    },
+                )
+                addView(
+                    LinearLayout(context).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        background = GradientDrawable().apply {
+                            shape = GradientDrawable.RECTANGLE
+                            cornerRadius = Design.dp(context, 12f).toFloat()
+                            setColor(Color.parseColor("#0FFFFFFF"))
+                        }
+                        setPadding(
+                            Design.dp(context, 12f),
+                            Design.dp(context, 10f),
+                            Design.dp(context, 12f),
+                            Design.dp(context, 10f),
+                        )
+                        addView(
+                            capacityCell(if (night) "建筑大师金币" else "金币", formatCapacity(capacity.gold), "#FFFFC46B"),
+                            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
+                        )
+                        addView(
+                            capacityCell(if (night) "建筑大师圣水" else "圣水", formatCapacity(capacity.elixir), "#FFD58CFF"),
+                            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                                leftMargin = Design.dp(context, 6f)
+                            },
+                        )
+                        if (!night) {
+                            addView(
+                                capacityCell("暗黑重油", formatCapacity(capacity.dark), "#FF5FE3C0"),
+                                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                                    leftMargin = Design.dp(context, 6f)
+                                },
+                            )
+                        }
+                    },
+                    LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                        topMargin = Design.dp(context, 6f)
                     },
                 )
             },
@@ -625,14 +763,22 @@ import com.cocplus.jsonimport.VillageWorld
         )
     }
 
-    internal fun AppRootView.worldItemCard(item: VillageEntity, tone: String, night: Boolean): View = FrameLayout(context).apply {
-        background = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = Design.dp(context, 12f).toFloat()
-            setColor(Color.parseColor("#12FFFFFF"))
-            setStroke(Design.dp(context, 1f), Color.parseColor("#1FFFFFFF"))
-        }
-        val badgeSpec = upgradeBadgeSpec(item, night)
+    internal fun AppRootView.worldItemCard(
+        item: VillageEntity,
+        tone: String,
+        night: Boolean,
+        ongoingEnd: Long,
+    ): View = FrameLayout(context).apply {
+        background = cardSurface(
+            GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = Design.dp(context, 12f).toFloat()
+                setColor(Color.parseColor("#0EFFFFFF"))
+                setStroke(Design.dp(context, 1f), Color.parseColor("#1FFFFFFF"))
+            },
+            12f,
+        )
+        val badgeSpec = upgradeBadgeSpec(item, night, ongoingEnd)
         addView(
             LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL

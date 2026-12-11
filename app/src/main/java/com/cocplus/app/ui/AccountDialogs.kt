@@ -5,6 +5,7 @@ import android.app.DatePickerDialog
 import android.app.Dialog
 import android.app.TimePickerDialog
 import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.text.InputFilter
 import android.text.InputType
@@ -47,65 +48,134 @@ class AccountDialogs(
 
     fun buildAccountsView(onSwitched: () -> Unit): View {
         val root = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
-        val options = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
-        root.addView(
-            Components.groupTitle(activity, "账号列表"),
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                bottomMargin = Design.dp(activity, 10f)
-            },
-        )
-        root.addView(options)
-        var activeCommit: (() -> Unit)? = null
-        fun requestEdit(commit: () -> Unit) {
-            activeCommit?.invoke()
-            activeCommit = commit
+        // 列表与「添加账号」共用一张卡：容器边界只留一次，行与行之间交给细线，
+        // 避免多个独立圆角卡把一页切成好几块。
+        val card = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            background = Components.glass(activity, 20f)
+            setPadding(
+                Design.dp(activity, 4f), Design.dp(activity, 4f),
+                Design.dp(activity, 4f), Design.dp(activity, 4f),
+            )
         }
-        fun renderOptions() {
+        val listHost = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        val addHost = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        card.addView(listHost)
+        card.addView(addHost)
+        root.addView(
+            card,
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT),
+        )
+
+        var activeCommit: (() -> Unit)? = null
+        var addExpanded = false
+
+        fun render() {
             activeCommit?.invoke()
             activeCommit = null
-            options.removeAllViews()
-            val groupCard = LinearLayout(activity).apply {
-                orientation = LinearLayout.VERTICAL
-                background = Components.glass(activity, 18f)
-                setPadding(Design.dp(activity, 4f), Design.dp(activity, 4f), Design.dp(activity, 4f), Design.dp(activity, 4f))
-            }
+            listHost.removeAllViews()
+            addHost.removeAllViews()
+
             val accounts = repo.state.accounts
             accounts.forEachIndexed { index, account ->
-                groupCard.addView(
-                    accountOption(
-                        account,
-                        onSwitched = onSwitched,
-                        onBeginEdit = { commit -> requestEdit(commit) },
-                    ),
+                listHost.addView(
+                    accountOption(account, onSwitched, onBeginEdit = { commit -> activeCommit = commit }),
                     LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT),
                 )
-                if (index < accounts.lastIndex) {
-                    groupCard.addView(
-                        View(activity).apply { setBackgroundColor(Color.parseColor("#12FFFFFF")) },
-                        LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1).apply {
-                            marginStart = Design.dp(activity, 12f)
-                            marginEnd = Design.dp(activity, 12f)
-                        },
-                    )
-                }
+                if (index < accounts.lastIndex) listHost.addView(rowDivider(52f, 8f))
             }
-            options.addView(groupCard)
-        }
-        renderOptions()
 
-        val addCard = LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL
-            background = Components.glass(activity, 18f)
-            setPadding(Design.dp(activity, 14f), Design.dp(activity, 14f), Design.dp(activity, 14f), Design.dp(activity, 14f))
+            addHost.addView(rowDivider(12f, 12f))
+            if (addExpanded) {
+                addHost.addView(
+                    buildAddForm(
+                        onSubmit = { name ->
+                            val account = repo.addAccount(name)
+                            addExpanded = false
+                            render()
+                            toast.show("已添加「${account.name}」，点击账号可切换")
+                        },
+                        onCancel = {
+                            addExpanded = false
+                            render()
+                        },
+                    ),
+                )
+            } else {
+                addHost.addView(
+                    LinearLayout(activity).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                        setPadding(
+                            Design.dp(activity, 10f), Design.dp(activity, 10f),
+                            Design.dp(activity, 10f), Design.dp(activity, 10f),
+                        )
+                        isClickable = true
+                        Design.focusable(this)
+                        contentDescription = "添加账号"
+                        addView(
+                            FrameLayout(activity).apply {
+                                // 与账号行的 38dp 图标盒同尺寸，保证加号中心、文字起点都对齐。
+                                layoutParams = LinearLayout.LayoutParams(Design.dp(activity, 38f), Design.dp(activity, 38f))
+                                background = GradientDrawable().apply {
+                                    shape = GradientDrawable.RECTANGLE
+                                    cornerRadius = Design.dp(activity, 12f).toFloat()
+                                    setStroke(
+                                        Design.dp(activity, 1f),
+                                        Color.parseColor("#4DFFC46B"),
+                                        Design.dp(activity, 3f).toFloat(),
+                                        Design.dp(activity, 3f).toFloat(),
+                                    )
+                                }
+                                addView(
+                                    Components.icon(activity, "plus", 15f, Color.parseColor("#FFFFC46B")).apply {
+                                        layoutParams = FrameLayout.LayoutParams(
+                                            ViewGroup.LayoutParams.WRAP_CONTENT,
+                                            ViewGroup.LayoutParams.WRAP_CONTENT,
+                                            Gravity.CENTER,
+                                        )
+                                    },
+                                )
+                            },
+                        )
+                        addView(
+                            Design.text(activity, "添加账号", 13f, Color.parseColor("#FFFFC46B"), bold = true),
+                            LinearLayout.LayoutParams(
+                                ViewGroup.LayoutParams.WRAP_CONTENT,
+                                ViewGroup.LayoutParams.WRAP_CONTENT,
+                            ).apply { leftMargin = Design.dp(activity, 12f) },
+                        )
+                        setOnClickListener {
+                            addExpanded = true
+                            render()
+                        }
+                    },
+                )
+            }
         }
-        root.addView(
-            Components.groupTitle(activity, "添加账号"),
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                topMargin = Design.dp(activity, 20f)
-                bottomMargin = Design.dp(activity, 10f)
-            },
-        )
-        root.addView(addCard)
+        render()
+        return root
+    }
+
+    /** 卡内分隔线：从文字起始处开始，和行内容对齐。 */
+    private fun rowDivider(insetStartDp: Float, insetEndDp: Float): View =
+        View(activity).apply {
+            setBackgroundColor(Color.parseColor("#1FFFFFFF"))
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1).apply {
+                marginStart = Design.dp(activity, insetStartDp)
+                marginEnd = Design.dp(activity, insetEndDp)
+            }
+        }
+
+    /** 点「添加账号」后就地展开成表单，不再常驻一整个区块抢走主次。 */
+    private fun buildAddForm(onSubmit: (String) -> Unit, onCancel: () -> Unit): View {
+        val box = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(
+                Design.dp(activity, 12f), Design.dp(activity, 10f),
+                Design.dp(activity, 12f), Design.dp(activity, 12f),
+            )
+        }
         val input = EditText(activity).apply {
             hint = "例如：夜世界小号"
             maxLines = 1
@@ -115,38 +185,57 @@ class AccountDialogs(
             textSize = 12f
             background = Components.inputBackground(activity)
             setPadding(Design.dp(activity, 12f), Design.dp(activity, 11f), Design.dp(activity, 12f), Design.dp(activity, 11f))
+            imeOptions = EditorInfo.IME_ACTION_DONE
+            setOnEditorActionListener { _, actionId, _ ->
+                if (actionId == EditorInfo.IME_ACTION_DONE) {
+                    val name = text.toString().trim()
+                    if (name.isNotEmpty()) onSubmit(name)
+                    true
+                } else {
+                    false
+                }
+            }
         }
-        addCard.addView(
-            Components.formField(activity, "账号名称", input),
+        box.addView(Components.formField(activity, "账号名称", input))
+        val error = errorText()
+        box.addView(error)
+        val actions = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.END
+            addView(Components.secondaryButton(activity, "取消").apply { setOnClickListener { onCancel() } })
+            addView(View(activity), LinearLayout.LayoutParams(Design.dp(activity, 9f), 1))
+            addView(
+                Components.primaryButton(activity, "添加", "plus").apply {
+                    setOnClickListener {
+                        val name = input.text.toString().trim()
+                        if (name.isEmpty()) {
+                            error.text = "请输入账号名称。"
+                            input.requestFocus()
+                        } else {
+                            onSubmit(name)
+                        }
+                    }
+                },
+            )
+        }
+        box.addView(
+            actions,
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 topMargin = Design.dp(activity, 10f)
             },
         )
-        val error = errorText()
-        addCard.addView(error)
-        val submit = Components.primaryButton(activity, "添加账号", "plus")
-        submit.setOnClickListener {
-            val name = input.text.toString().trim()
-            if (name.isEmpty()) {
-                error.text = "请输入账号名称。"
-                input.requestFocus()
-                return@setOnClickListener
-            }
-            val account = repo.addAccount(name)
-            input.text?.clear()
-            error.text = ""
-            renderOptions()
-            toast.show("已添加「${account.name}」，点击账号可切换")
+        input.post {
+            input.requestFocus()
+            val imm = activity.getSystemService(Activity.INPUT_METHOD_SERVICE) as? InputMethodManager
+            imm?.showSoftInput(input, InputMethodManager.SHOW_IMPLICIT)
         }
-        addCard.addView(
-            submit,
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                topMargin = Design.dp(activity, 14f)
-            },
-        )
-        return root
+        return box
     }
 
+    /**
+     * 一行一个账号。右侧只留「状态 + 更多」两个符号：
+     * 重命名与删除收进更多菜单，破坏性操作不再常驻在列表行上。
+     */
     private fun accountOption(
         account: AppAccount,
         onSwitched: () -> Unit,
@@ -161,31 +250,55 @@ class AccountDialogs(
                 cornerRadius = Design.dp(activity, 14f).toFloat()
                 setColor(if (current) Color.parseColor("#17FFC46B") else Color.TRANSPARENT)
             }
-            setPadding(Design.dp(activity, 12f), Design.dp(activity, 12f), Design.dp(activity, 12f), Design.dp(activity, 12f))
+            setPadding(Design.dp(activity, 10f), Design.dp(activity, 11f), Design.dp(activity, 6f), Design.dp(activity, 11f))
             isClickable = true
             Design.focusable(this)
-            addView(Components.iconBox(activity, "user", "gold", 38f, 18f, 12f))
+            // 只有当前账号用金色图标盒，其余走中性灰，避免每一行看起来都像选中态。
+            addView(
+                if (current) {
+                    Components.iconBox(activity, "user", "gold", 38f, 18f, 12f)
+                } else {
+                    FrameLayout(activity).apply {
+                        layoutParams = LinearLayout.LayoutParams(Design.dp(activity, 38f), Design.dp(activity, 38f))
+                        background = GradientDrawable().apply {
+                            shape = GradientDrawable.RECTANGLE
+                            cornerRadius = Design.dp(activity, 12f).toFloat()
+                            setColor(Color.parseColor("#0DFFFFFF"))
+                            setStroke(Design.dp(activity, 1f), Color.parseColor("#1FFFFFFF"))
+                        }
+                        addView(
+                            Components.icon(activity, "user", 18f, Color.parseColor("#8CE2EAFA")).apply {
+                                layoutParams = FrameLayout.LayoutParams(
+                                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                                    Gravity.CENTER,
+                                )
+                            },
+                        )
+                    }
+                },
+            )
 
             var editing = false
             var commitEdit: (() -> Unit)? = null
             val nameParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
             val inputParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
             val nameText = Design.text(activity, account.name, 13f, Color.parseColor("#FFEEF2FB"), bold = true)
-            val editIcon = Components.icon(activity, "edit", 13f, Color.parseColor("#FFFFC46B")).apply {
+            // 编辑态才出现的确认键，替代原来常驻的铅笔图标。
+            val confirmIcon = Components.icon(activity, "check", 13f, Color.parseColor("#FFFFC46B")).apply {
                 isClickable = true
                 Design.focusable(this)
-                setOnLongClickListener { true }
+                visibility = View.GONE
+                layoutParams = LinearLayout.LayoutParams(Design.dp(activity, 13f), Design.dp(activity, 13f)).apply {
+                    leftMargin = Design.dp(activity, 6f)
+                }
+                setOnClickListener { commitEdit?.invoke() }
             }
             val nameLine = LinearLayout(activity).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 addView(nameText, nameParams)
-                addView(
-                    editIcon,
-                    LinearLayout.LayoutParams(Design.dp(activity, 13f), Design.dp(activity, 13f)).apply {
-                        leftMargin = Design.dp(activity, 4f)
-                    },
-                )
+                addView(confirmIcon)
             }
 
             fun startInlineEdit() {
@@ -202,7 +315,10 @@ class AccountDialogs(
                     setHintTextColor(Color.parseColor("#57E2EAFA"))
                     textSize = 13f
                     background = Components.inputBackground(activity)
-                    setPadding(Design.dp(activity, 6f), Design.dp(activity, 4f), Design.dp(activity, 6f), Design.dp(activity, 4f))
+                    setPadding(
+                        Design.dp(activity, 6f), Design.dp(activity, 4f),
+                        Design.dp(activity, 6f), Design.dp(activity, 4f),
+                    )
                     inputType = InputType.TYPE_CLASS_TEXT
                     imeOptions = EditorInfo.IME_ACTION_DONE
                     setSingleLine(true)
@@ -224,7 +340,7 @@ class AccountDialogs(
                 }
                 nameLine.removeView(nameText)
                 nameLine.addView(input, 0, inputParams)
-                editIcon.setImageResource(Design.icon(activity, "check"))
+                confirmIcon.visibility = View.VISIBLE
 
                 fun finish(save: Boolean) {
                     if (!editing) return
@@ -233,7 +349,7 @@ class AccountDialogs(
                     val typed = input.text.toString().trim()
                     nameLine.removeView(input)
                     nameLine.addView(nameText, 0, nameParams)
-                    editIcon.setImageResource(Design.icon(activity, "edit"))
+                    confirmIcon.visibility = View.GONE
                     if (save && typed.isNotEmpty() && typed != original) {
                         repo.update { accounts.firstOrNull { it.id == account.id }?.name = typed }
                         nameText.text = typed
@@ -254,9 +370,6 @@ class AccountDialogs(
                 }
             }
 
-            editIcon.setOnClickListener {
-                if (editing) commitEdit?.invoke() else startInlineEdit()
-            }
             addView(
                 LinearLayout(activity).apply {
                     orientation = LinearLayout.VERTICAL
@@ -299,20 +412,28 @@ class AccountDialogs(
                     }
                 },
                 LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                    setMargins(Design.dp(activity, 12f), 0, Design.dp(activity, 12f), 0)
+                    setMargins(Design.dp(activity, 12f), 0, Design.dp(activity, 8f), 0)
                 },
             )
+
+            // 状态：只有当前账号挂勾，其余留白，避免每行右侧都堆符号。
+            if (current) {
+                addView(
+                    Components.icon(activity, "check", 16f, Color.parseColor("#FFFFC46B")).apply {
+                        (layoutParams as? LinearLayout.LayoutParams)?.leftMargin = Design.dp(activity, 4f)
+                    },
+                )
+            }
             addView(
                 FrameLayout(activity).apply {
-                    layoutParams = LinearLayout.LayoutParams(Design.dp(activity, 30f), Design.dp(activity, 30f)).apply {
-                        leftMargin = Design.dp(activity, 4f)
+                    layoutParams = LinearLayout.LayoutParams(Design.dp(activity, 34f), Design.dp(activity, 34f)).apply {
+                        leftMargin = Design.dp(activity, 2f)
                     }
-                    background = Components.glass(activity, 10f, gold = true)
                     isClickable = true
                     Design.focusable(this)
-                    contentDescription = "删除${account.name}"
+                    contentDescription = "${account.name} 的更多操作"
                     addView(
-                        Components.icon(activity, "delete", 14f, Color.parseColor("#FFFFC46B")).apply {
+                        Components.icon(activity, "more", 16f, Color.parseColor("#80E2EAFA")).apply {
                             layoutParams = FrameLayout.LayoutParams(
                                 ViewGroup.LayoutParams.WRAP_CONTENT,
                                 ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -323,13 +444,8 @@ class AccountDialogs(
                     setOnLongClickListener { true }
                     setOnClickListener {
                         if (editing) commitEdit?.invoke()
-                        confirmDelete(account)
+                        showAccountMenu(this, account) { startInlineEdit() }
                     }
-                },
-            )
-            addView(
-                Components.icon(activity, if (current) "check" else "chev", 16f, Color.parseColor(if (current) "#FFFFC46B" else "#80E2EAFA")).apply {
-                    (layoutParams as? LinearLayout.LayoutParams)?.leftMargin = Design.dp(activity, 12f)
                 },
             )
             setOnClickListener {
@@ -348,6 +464,50 @@ class AccountDialogs(
                 true
             }
         }
+    }
+
+    /**
+     * 行内操作浮层。不用 PopupMenu：它的 popupBackground 走系统浅色样式，
+     * 在这套深色界面上会弹出一块白底菜单。
+     */
+    private fun showAccountMenu(anchor: View, account: AppAccount, onRename: () -> Unit) {
+        var popup: android.widget.PopupWindow? = null
+        fun item(label: String, labelColor: String, action: () -> Unit): View =
+            LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(
+                    Design.dp(activity, 14f), Design.dp(activity, 12f),
+                    Design.dp(activity, 14f), Design.dp(activity, 12f),
+                )
+                isClickable = true
+                Design.focusable(this)
+                addView(Design.text(activity, label, 13f, Color.parseColor(labelColor), bold = true))
+                setOnClickListener {
+                    popup?.dismiss()
+                    action()
+                }
+            }
+
+        val content = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            background = Components.glass(activity, 14f)
+            setPadding(Design.dp(activity, 4f), Design.dp(activity, 4f), Design.dp(activity, 4f), Design.dp(activity, 4f))
+            addView(item("重命名", "#FFEEF2FB") { onRename() })
+            addView(item("删除账号", "#FFFF9B9B") { confirmDelete(account) })
+        }
+        popup = android.widget.PopupWindow(
+            content,
+            Design.dp(activity, 128f),
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            true,
+        ).apply {
+            setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            isOutsideTouchable = true
+            elevation = Design.dp(activity, 12f).toFloat()
+        }
+        // 右边缘与「更多」按钮的右边缘对齐。
+        popup.showAsDropDown(anchor, Design.dp(activity, 34f) - Design.dp(activity, 128f), Design.dp(activity, 2f))
     }
 
 

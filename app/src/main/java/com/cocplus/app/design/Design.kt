@@ -59,6 +59,7 @@ object Design {
         "settings" -> R.drawable.ic_settings
         "edit" -> R.drawable.ic_edit
         "delete" -> R.drawable.ic_delete
+        "more" -> R.drawable.ic_more
         "spark" -> R.drawable.ic_spark
         "world" -> R.drawable.ic_world
         "lock" -> R.drawable.ic_lock
