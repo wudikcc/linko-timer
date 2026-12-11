@@ -26,7 +26,8 @@ class AppDialogs(
 
     fun openAccounts() = accounts.openAccounts()
     fun openAbout() = about.openAbout()
-    fun openUpgradeDetail(detail: UpgradeDetail) = upgrade.openUpgradeDetail(detail)
+    fun openUpgradeDetail(detail: UpgradeDetail, ongoingEndAtMillis: Long = 0L) =
+        upgrade.openUpgradeDetail(detail, ongoingEndAtMillis)
     fun buildAccountsView(onSwitched: () -> Unit): View = accounts.buildAccountsView(onSwitched)
     fun openTask() = tasks.openTask()
     fun openSettings() = settings.openSettings()

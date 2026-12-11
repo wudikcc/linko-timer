@@ -32,14 +32,49 @@ import com.cocplus.app.data.GROUP_ARMY
 import com.cocplus.app.data.GROUP_BUILDING
 import com.cocplus.app.data.ReminderSync
 import com.cocplus.app.data.UpgradeCatalog
+import com.cocplus.app.data.isNightWorld
 import com.cocplus.app.data.isPending
 import com.cocplus.app.data.pendingTasks
 import com.cocplus.app.data.UpgradeDetail
 import com.cocplus.app.design.Design
 import com.cocplus.jsonimport.CocIcons
 import com.cocplus.jsonimport.VillageEntity
+import com.cocplus.jsonimport.VillageWorld
 
     internal data class WorldCapacity(val gold: Long, val elixir: Long, val dark: Long = 0)
+
+    /**
+     * 名称右侧的小角标。只分两态：
+     * 「可升级」实心薄荷＝现在就能动手；「需前置」描边琥珀＝差前置，点开看详情。
+     */
+    internal data class UpgradeBadgeSpec(
+        val label: String,
+        val textColor: Int,
+        val fillColor: Int,
+        val strokeColor: Int,
+    )
+
+    private val READY_BADGE = UpgradeBadgeSpec(
+        label = "可升级",
+        textColor = 0xFF0C2B25.toInt(),
+        fillColor = 0xFF5FE3C0.toInt(),
+        strokeColor = 0xBFFFF1DC.toInt(),
+    )
+
+    private val PREREQUISITE_BADGE = UpgradeBadgeSpec(
+        label = "需前置",
+        textColor = 0xFFF2C48A.toInt(),
+        fillColor = 0x33F2C48A,
+        strokeColor = 0x59F2C48A,
+    )
+
+    /** 正在跑的这一级：蓝色，别让它看着像「还能再升一级」。 */
+    private val UPGRADING_BADGE = UpgradeBadgeSpec(
+        label = "正在升级",
+        textColor = 0xFF7CC7FF.toInt(),
+        fillColor = 0x337CC7FF,
+        strokeColor = 0x597CC7FF,
+    )
 
     private val homeStorageCapacity = longArrayOf(
         1_500, 3_000, 6_000, 12_000, 25_000, 45_000, 100_000, 225_000, 450_000,
@@ -119,9 +154,61 @@ import com.cocplus.jsonimport.VillageEntity
         view.isClickable = true
         Design.focusable(view)
         view.setOnClickListener {
-            actions?.openUpgradeDetail(upgradeDetailFor(item, night))
+            actions?.openUpgradeDetail(upgradeDetailFor(item, night), ongoingUpgradeEnd(item, night))
         }
     }
+    /** 装备走矿石升级、不占工人/实验室，按需求不显示「可升」标签。 */
+    private val EQUIPMENT_ID_RANGE = 106_000_000..106_999_999
+
+    /**
+     * 与升级详情弹窗使用同一套判定：
+     * 正在跑的这一级给「正在升级」；能升给「可升级」；前置建筑在当前本等级下升得动才给「需前置」；
+     * 要更高本、或前置本身被大本营卡住，就是现在升不了，不给角标。
+     */
+    internal fun AppRootView.upgradeBadgeSpec(item: VillageEntity, night: Boolean): UpgradeBadgeSpec? {
+        // 计时里的优先级最高：同一格既满足升级条件又正在升，应该显示「正在升级」。
+        if (ongoingUpgradeEnd(item, night) > 0L) return UPGRADING_BADGE
+        if (item.dataId in EQUIPMENT_ID_RANGE) return null
+        val detail = upgradeDetailFor(item, night)
+        if (detail.isBuild) return null
+        return when {
+            detail.canUpgrade -> READY_BADGE
+            detail.prereqSolvable -> PREREQUISITE_BADGE
+            else -> null
+        }
+    }
+
+    /**
+     * 这一格现在有没有正在跑的升级，返回结束时刻（没有则 0）。
+     * 任务里的 level 记的是「升级前的等级」，必须连等级一起比，
+     * 否则刚升完的那一级会被当成还在升。
+     */
+    internal fun AppRootView.ongoingUpgradeEnd(item: VillageEntity, night: Boolean): Long {
+        val now = System.currentTimeMillis()
+        return repo.currentAccount().pendingTasks(now)
+            .firstOrNull {
+                it.dataId == item.dataId && it.level == item.level && it.isNightWorld() == night
+            }
+            ?.endAtMillis ?: 0L
+    }
+
+    internal fun AppRootView.upgradeBadgeView(spec: UpgradeBadgeSpec): View =
+        Design.text(context, spec.label, 8f, spec.textColor, bold = true).apply {
+            maxLines = 1
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = Design.dp(context, 999f).toFloat()
+                setColor(spec.fillColor)
+                setStroke(Design.dp(context, 1f), spec.strokeColor)
+            }
+            setPadding(
+                Design.dp(context, 5f),
+                Design.dp(context, 2f),
+                Design.dp(context, 5f),
+                Design.dp(context, 2f),
+            )
+        }
+
     internal fun AppRootView.cachedIcon(path: String): Bitmap? = iconCache.get(path) ?: runCatching {
         context.assets.open(path).use { BitmapFactory.decodeStream(it) }
     }.getOrNull()?.also { iconCache.put(path, it) }
@@ -381,7 +468,7 @@ import com.cocplus.jsonimport.VillageEntity
                     orientation = LinearLayout.HORIZONTAL
                     row.forEachIndexed { colIndex, item ->
                         addView(
-                            worldItemCard(item, tone).apply {
+                            worldItemCard(item, tone, night).apply {
                                 bindUpgradeClick(this, item, night)
                             },
                             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
@@ -424,145 +511,214 @@ import com.cocplus.jsonimport.VillageEntity
         tone: String,
         capacity: WorldCapacity,
         night: Boolean,
-    ): View = LinearLayout(context).apply {
-        orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
-        minimumHeight = Design.dp(context, 110f)
+    ): View = FrameLayout(context).apply {
         background = worldGlassCard(gold = true)
-        setPadding(Design.dp(context, 12f), Design.dp(context, 10f), Design.dp(context, 12f), Design.dp(context, 10f))
-        addView(
-            FrameLayout(context).apply {
-                layoutParams = LinearLayout.LayoutParams(Design.dp(context, 64f), Design.dp(context, 64f))
-                background = Design.iconBoxDrawable(context, tone, 16f)
-                addView(
-                    ImageView(context).apply {
-                        layoutParams = FrameLayout.LayoutParams(Design.dp(context, 54f), Design.dp(context, 54f), Gravity.CENTER)
-                        scaleType = ImageView.ScaleType.FIT_CENTER
-                        CocIcons.assetPath(item.dataId, item.level)?.let { path ->
-                            cachedIcon(path)?.let { setImageBitmap(it) }
-                        }
-                    },
-                )
-            },
-        )
+        val badgeSpec = upgradeBadgeSpec(item, night)
         addView(
             LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL
+                orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                addView(
-                    Design.text(
-                        context,
-                        "${item.level}级大本营",
-                        16f,
-                        Color.parseColor("#FFEEF2FB"),
-                        bold = true,
-                    ),
+                minimumHeight = Design.dp(context, 110f)
+                setPadding(
+                    Design.dp(context, 12f),
+                    Design.dp(context, 10f),
+                    Design.dp(context, 12f),
+                    Design.dp(context, 10f),
                 )
-            },
-            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.9f).apply {
-                leftMargin = Design.dp(context, 12f)
-            },
-        )
-        addView(
-            LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL
                 addView(
-                    Design.text(context, "最大储量", 10.5f, Color.parseColor("#99E2EAFA"), bold = true),
+                    FrameLayout(context).apply {
+                        layoutParams = LinearLayout.LayoutParams(Design.dp(context, 64f), Design.dp(context, 64f))
+                        background = Design.iconBoxDrawable(context, tone, 16f)
+                        addView(
+                            ImageView(context).apply {
+                                layoutParams = FrameLayout.LayoutParams(Design.dp(context, 54f), Design.dp(context, 54f), Gravity.CENTER)
+                                scaleType = ImageView.ScaleType.FIT_CENTER
+                                CocIcons.assetPath(item.dataId, item.level)?.let { path ->
+                                    cachedIcon(path)?.let { setImageBitmap(it) }
+                                }
+                            },
+                        )
+                    },
                 )
                 addView(
                     LinearLayout(context).apply {
-                        orientation = LinearLayout.HORIZONTAL
+                        orientation = LinearLayout.VERTICAL
+                        // 名称行：「可升级」角标与名称同一行、同一高度，跟在名称右侧。
                         addView(
-                            capacityCell(if (night) "建筑大师金币" else "金币", formatCapacity(capacity.gold), "#FFFFC46B"),
-                            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
+                            LinearLayout(context).apply {
+                                orientation = LinearLayout.HORIZONTAL
+                                gravity = Gravity.CENTER_VERTICAL
+                                addView(
+                                    Design.text(
+                                        context,
+                                        // 夜世界大本营在国服叫「建筑大师大本营」，不能和家乡的「大本营」混用。
+                                        if (night) "${item.level}级建筑大师大本营" else "${item.level}级大本营",
+                                        16f,
+                                        Color.parseColor("#FFEEF2FB"),
+                                        bold = true,
+                                    ).apply {
+                                        maxLines = 1
+                                        ellipsize = TextUtils.TruncateAt.END
+                                        gravity = Gravity.CENTER_VERTICAL
+                                    },
+                                    LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
+                                )
+                                if (badgeSpec != null) {
+                                    addView(
+                                        upgradeBadgeView(badgeSpec),
+                                        LinearLayout.LayoutParams(
+                                            ViewGroup.LayoutParams.WRAP_CONTENT,
+                                            ViewGroup.LayoutParams.WRAP_CONTENT,
+                                        ).apply { leftMargin = Design.dp(context, 8f) },
+                                    )
+                                }
+                            },
+                            LinearLayout.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                                ViewGroup.LayoutParams.WRAP_CONTENT,
+                            ),
                         )
                         addView(
-                            capacityCell(if (night) "建筑大师圣水" else "圣水", formatCapacity(capacity.elixir), "#FFD58CFF"),
-                            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                                leftMargin = Design.dp(context, 4f)
+                            LinearLayout(context).apply {
+                                orientation = LinearLayout.VERTICAL
+                                addView(
+                                    Design.text(context, "最大储量", 10.5f, Color.parseColor("#99E2EAFA"), bold = true),
+                                )
+                                addView(
+                                    LinearLayout(context).apply {
+                                        orientation = LinearLayout.HORIZONTAL
+                                        addView(
+                                            capacityCell(if (night) "建筑大师金币" else "金币", formatCapacity(capacity.gold), "#FFFFC46B"),
+                                            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
+                                        )
+                                        addView(
+                                            capacityCell(if (night) "建筑大师圣水" else "圣水", formatCapacity(capacity.elixir), "#FFD58CFF"),
+                                            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                                                leftMargin = Design.dp(context, 4f)
+                                            },
+                                        )
+                                        if (!night) {
+                                            addView(
+                                                capacityCell("暗黑重油", formatCapacity(capacity.dark), "#FF5FE3C0"),
+                                                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                                                    leftMargin = Design.dp(context, 4f)
+                                                },
+                                            )
+                                        }
+                                    },
+                                    LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                                        topMargin = Design.dp(context, 4f)
+                                    },
+                                )
+                            },
+                            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                                topMargin = Design.dp(context, 6f)
                             },
                         )
-                        if (!night) {
-                            addView(
-                                capacityCell("暗黑重油", formatCapacity(capacity.dark), "#FF5FE3C0"),
-                                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                                    leftMargin = Design.dp(context, 4f)
-                                },
-                            )
-                        }
                     },
-                    LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                        topMargin = Design.dp(context, 4f)
+                    LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                        leftMargin = Design.dp(context, 12f)
                     },
                 )
             },
-            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.4f).apply {
-                leftMargin = Design.dp(context, 12f)
-            },
+            FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT),
         )
     }
 
-    internal fun AppRootView.worldItemCard(item: VillageEntity, tone: String): View = LinearLayout(context).apply {
-        orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
+    internal fun AppRootView.worldItemCard(item: VillageEntity, tone: String, night: Boolean): View = FrameLayout(context).apply {
         background = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = Design.dp(context, 12f).toFloat()
             setColor(Color.parseColor("#12FFFFFF"))
             setStroke(Design.dp(context, 1f), Color.parseColor("#1FFFFFFF"))
         }
-        setPadding(Design.dp(context, 7f), Design.dp(context, 6f), Design.dp(context, 7f), Design.dp(context, 6f))
-        addView(
-            FrameLayout(context).apply {
-                layoutParams = LinearLayout.LayoutParams(Design.dp(context, 38f), Design.dp(context, 38f))
-                background = Design.iconBoxDrawable(context, tone, 10f)
-                addView(
-                    ImageView(context).apply {
-                        layoutParams = FrameLayout.LayoutParams(Design.dp(context, 30f), Design.dp(context, 30f), Gravity.CENTER)
-                        scaleType = ImageView.ScaleType.FIT_CENTER
-                        CocIcons.assetPath(item.dataId, item.level)?.let { path ->
-                            cachedIcon(path)?.let { setImageBitmap(it) }
-                        }
-                    },
-                )
-            },
-        )
+        val badgeSpec = upgradeBadgeSpec(item, night)
         addView(
             LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(
+                    Design.dp(context, 7f),
+                    Design.dp(context, 6f),
+                    Design.dp(context, 7f),
+                    Design.dp(context, 6f),
+                )
                 addView(
-                    Design.text(context, item.name, 10.5f, Color.parseColor("#FFEEF2FB"), bold = true).apply {
-                        maxLines = 1
-                        ellipsize = TextUtils.TruncateAt.END
+                    FrameLayout(context).apply {
+                        layoutParams = LinearLayout.LayoutParams(Design.dp(context, 38f), Design.dp(context, 38f))
+                        background = Design.iconBoxDrawable(context, tone, 10f)
+                        addView(
+                            ImageView(context).apply {
+                                layoutParams = FrameLayout.LayoutParams(Design.dp(context, 30f), Design.dp(context, 30f), Gravity.CENTER)
+                                scaleType = ImageView.ScaleType.FIT_CENTER
+                                CocIcons.assetPath(item.dataId, item.level)?.let { path ->
+                                    cachedIcon(path)?.let { setImageBitmap(it) }
+                                }
+                            },
+                        )
                     },
                 )
-                val badge = buildString {
-                    if (item.level > 0) append("Lv.${item.level}")
-                    if (item.count > 1) append(if (isEmpty()) "×${item.count}" else " · ×${item.count}")
-                    if (isEmpty()) append("×${item.count}")
-                }
                 addView(
-                    Design.text(context, badge, 9.5f, Color.parseColor("#FFFFC46B"), bold = true).apply {
-                        layoutParams = LinearLayout.LayoutParams(
-                            ViewGroup.LayoutParams.WRAP_CONTENT,
-                            ViewGroup.LayoutParams.WRAP_CONTENT,
-                        ).apply { topMargin = Design.dp(context, 2f) }
+                    LinearLayout(context).apply {
+                        orientation = LinearLayout.VERTICAL
+                        // 名称行：「可升级」角标跟名称同一行、垂直居中对齐，不再悬浮到卡片右上角。
+                        addView(
+                            LinearLayout(context).apply {
+                                orientation = LinearLayout.HORIZONTAL
+                                gravity = Gravity.CENTER_VERTICAL
+                                addView(
+                                    Design.text(context, item.name, 10.5f, Color.parseColor("#FFEEF2FB"), bold = true).apply {
+                                        maxLines = 1
+                                        ellipsize = TextUtils.TruncateAt.END
+                                        gravity = Gravity.CENTER_VERTICAL
+                                    },
+                                    LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
+                                )
+                                if (badgeSpec != null) {
+                                    addView(
+                                        upgradeBadgeView(badgeSpec),
+                                        LinearLayout.LayoutParams(
+                                            ViewGroup.LayoutParams.WRAP_CONTENT,
+                                            ViewGroup.LayoutParams.WRAP_CONTENT,
+                                        ).apply { leftMargin = Design.dp(context, 4f) },
+                                    )
+                                }
+                            },
+                            LinearLayout.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                                ViewGroup.LayoutParams.WRAP_CONTENT,
+                            ),
+                        )
+                        val badge = buildString {
+                            if (item.level > 0) append("Lv.${item.level}")
+                            if (item.count > 1) append(if (isEmpty()) "×${item.count}" else " · ×${item.count}")
+                            if (isEmpty()) append("×${item.count}")
+                        }
+                        addView(
+                            Design.text(context, badge, 9.5f, Color.parseColor("#FFFFC46B"), bold = true).apply {
+                                layoutParams = LinearLayout.LayoutParams(
+                                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                                ).apply { topMargin = Design.dp(context, 2f) }
+                            },
+                        )
+                        if (item.cooldownSeconds > 0) {
+                            addView(
+                                Design.text(context, "冷却 ${item.cooldownSeconds / 60} 分", 8.5f, Color.parseColor("#FF5FE3C0")).apply {
+                                    layoutParams = LinearLayout.LayoutParams(
+                                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                                    ).apply { topMargin = Design.dp(context, 1f) }
+                                },
+                            )
+                        }
+                    },
+                    LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                        leftMargin = Design.dp(context, 7f)
                     },
                 )
-                if (item.cooldownSeconds > 0) {
-                    addView(
-                        Design.text(context, "冷却 ${item.cooldownSeconds / 60} 分", 8.5f, Color.parseColor("#FF5FE3C0")).apply {
-                            layoutParams = LinearLayout.LayoutParams(
-                                ViewGroup.LayoutParams.WRAP_CONTENT,
-                                ViewGroup.LayoutParams.WRAP_CONTENT,
-                            ).apply { topMargin = Design.dp(context, 1f) }
-                        },
-                    )
-                }
             },
-            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                leftMargin = Design.dp(context, 7f)
-            },
+            FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT),
         )
     }
 

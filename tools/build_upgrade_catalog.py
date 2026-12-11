@@ -144,8 +144,9 @@ def required_buildings(category: str, level: dict) -> list[dict]:
     if category == "troops":
         building, field = "Laboratory", "required_lab_level"
     elif category == "spells":
-        building = level.get("production_building") or "Spell Factory"
-        field = "required_lab_level"
+        # 法术和兵种一样在实验室研究：静态数据里的 production_building 只是
+        # 产出建筑（法术工厂 / 暗黑法术工厂），升级门槛是 required_lab_level（实验室等级）。
+        building, field = "Laboratory", "required_lab_level"
     elif category == "heroes":
         building, field = "Hero Hall", "required_hero_tavern_level"
     elif category == "pets":

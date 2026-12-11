@@ -159,7 +159,19 @@ object Components {
             orientation = GradientDrawable.Orientation.TL_BR
         }
 
-    fun dialogHeader(context: Context, title: String, subtitle: String, onClose: () -> Unit): View =
+    /**
+     * 弹窗头部：标题 + 紧跟标题的附加内容（等级徽章等）+ 关闭按钮，下面可跟一行副标题。
+     * extra 与标题同处一行、垂直居中，不再单独占一行，避免标题区留出一大片空白。
+     * extra 宽度不可知，所以用 titleMaxWidthDp 限制标题自身宽度：长名字省略，不会把关闭按钮挤出屏幕。
+     */
+    fun dialogHeader(
+        context: Context,
+        title: String,
+        subtitle: String,
+        extra: View? = null,
+        titleMaxWidthDp: Float? = null,
+        onClose: () -> Unit,
+    ): View =
         LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             addView(
@@ -177,9 +189,29 @@ object Components {
                         ).apply {
                             maxLines = 1
                             ellipsize = android.text.TextUtils.TruncateAt.END
+                            if (titleMaxWidthDp != null) maxWidth = Design.dp(context, titleMaxWidthDp)
                         },
-                        LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
+                        // 没有附加内容时标题自己吃掉剩余宽度（长标题省略），有徽章时靠 maxWidth 收窄。
+                        LinearLayout.LayoutParams(
+                            if (extra == null) 0 else ViewGroup.LayoutParams.WRAP_CONTENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT,
+                            if (extra == null) 1f else 0f,
+                        ),
                     )
+                    if (extra != null) {
+                        addView(
+                            extra,
+                            LinearLayout.LayoutParams(
+                                ViewGroup.LayoutParams.WRAP_CONTENT,
+                                ViewGroup.LayoutParams.WRAP_CONTENT,
+                            ).apply { leftMargin = Design.dp(context, 10f) },
+                        )
+                        // 徽章之后吃掉剩余空间，关闭按钮贴右；没有徽章时标题本身已占满，再放 spacer 会把标题挤窄。
+                        addView(
+                            View(context),
+                            LinearLayout.LayoutParams(0, 1, 1f),
+                        )
+                    }
                     addView(
                         FrameLayout(context).apply {
                             background = glass(context, 14f, gold = true)
@@ -202,12 +234,14 @@ object Components {
                 },
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT),
             )
-            addView(
-                Design.text(context, subtitle, 11.5f, Color.parseColor("#99E2EAFA")),
-                LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                    topMargin = Design.dp(context, 7f)
-                },
-            )
+            if (subtitle.isNotBlank()) {
+                addView(
+                    Design.text(context, subtitle, 11.5f, Color.parseColor("#99E2EAFA")),
+                    LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                        topMargin = Design.dp(context, 7f)
+                    },
+                )
+            }
         }
 
     fun groupTitle(context: Context, label: String, tablet: Boolean = false): View =

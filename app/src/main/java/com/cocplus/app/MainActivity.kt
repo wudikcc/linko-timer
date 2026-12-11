@@ -99,7 +99,8 @@ class MainActivity : AppCompatActivity(), AppActions {
 
     override fun notificationsPage(): View = dialogs.buildNotificationsView()
 
-    override fun openUpgradeDetail(detail: UpgradeDetail) = dialogs.openUpgradeDetail(detail)
+    override fun openUpgradeDetail(detail: UpgradeDetail, ongoingEndAtMillis: Long) =
+        dialogs.openUpgradeDetail(detail, ongoingEndAtMillis)
 
     override fun about() = dialogs.openAbout()
 

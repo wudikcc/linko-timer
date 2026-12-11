@@ -47,7 +47,8 @@ interface AppActions {
     fun openTask()
     fun openSettings()
     fun notificationsPage(): View
-    fun openUpgradeDetail(detail: UpgradeDetail)
+    /** ongoingEndAtMillis 非 0 表示这一项正在升级，详情里优先显示进度而不是「可升级」。 */
+    fun openUpgradeDetail(detail: UpgradeDetail, ongoingEndAtMillis: Long = 0L)
     fun about()
     fun toast(message: String)
 
@@ -142,6 +143,13 @@ class AppRootView @JvmOverloads constructor(
             if (knownPendingTaskIds != null && knownPendingTaskIds != pendingIds) {
                 dirtyPhonePages.add("timer")
                 dirtyTabletPages.add("timer")
+                // 世界页的「正在升级」角标依赖任务状态：任务开始/结束都要重建，
+                // 否则停止计时的条目会一直挂着「正在升级」。
+                worldTabContentCache.clear()
+                worldTabBarView = null
+                worldContentHost = null
+                dirtyPhonePages.add("world")
+                dirtyTabletPages.add("world")
                 render(invalidateOtherPages = false)
             }
             knownPendingTaskIds = pendingIds

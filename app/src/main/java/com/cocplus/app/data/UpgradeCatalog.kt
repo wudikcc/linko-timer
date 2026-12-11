@@ -50,7 +50,22 @@ data class UpgradeDetail(
     val maxLevelReached: Boolean = false,
     val isBuild: Boolean = false,
     val notAvailable: Boolean = false,
-)
+    /** 大本营等级不够：得先把大本营升上来，这一项才可能解锁。 */
+    val hallGap: Boolean = false,
+    /** 功能建筑等级不够（含尚未建造）：升级那座建筑就能解锁。 */
+    val buildingGap: Boolean = false,
+    /**
+     * 缺口只是「前置建筑没升到位」，而且那座建筑在当前大本营等级下升得动。
+     * 这种才是「需前置」；需要更高本、或前置本身也被大本营卡住，都算现在升不了。
+     */
+    val prereqSolvable: Boolean = false,
+) {
+    /**
+     * 只是「前置没到位」，把前置补上就能继续，和缺数据、已满级、未开放是两回事。
+     * 界面据此显示「需前置」角标，而不是干脆不给任何提示。
+     */
+    val prerequisiteBlocked: Boolean get() = hallGap || buildingGap
+}
 
 /**
  * 一条可以直接排期/补录的升级：来自村庄快照的当前等级 + 离线目录里的下一级条件。
@@ -246,29 +261,55 @@ class UpgradeCatalog(context: Context) {
         }
 
         val isBuild = item.level <= 0
-        val reasons = mutableListOf<String>()
+        val prereqReasons = mutableListOf<String>()
+        val capacityReasons = mutableListOf<String>()
+        var hallGap = false
+        var buildingGap = false
         if (hallLevel <= 0) {
-            reasons += "未从快照读取到${hallName}等级。"
+            prereqReasons += "未从快照读取到${hallName}等级。"
         } else if (rule.requiredHallLevel > 0 && hallLevel < rule.requiredHallLevel) {
-            reasons += "需要 ${rule.requiredHallLevel} 级${hallName}，当前只有 $hallLevel 级。"
+            prereqReasons += "需要 ${rule.requiredHallLevel} 级${hallName}，当前只有 $hallLevel 级。"
+            hallGap = true
         }
-        for (required in rule.requiredBuildings) {
+        // 同一种建筑有多座时按最高等级判断：游戏里只要有一座达标就能升。
+        val buildingLevels = rule.requiredBuildings.associate { required ->
+            required.dataId to (allItems.filter { it.dataId == required.dataId }.maxOfOrNull { it.level } ?: 0)
+        }
+        val unmetBuildings = rule.requiredBuildings.filter { (buildingLevels[it.dataId] ?: 0) < it.level }
+        for (required in unmetBuildings) {
             val buildingName = CocNames.of(required.dataId) ?: required.dataId.toString()
-            val building = allItems.firstOrNull { it.dataId == required.dataId }
-            if (building == null || building.level < required.level) {
-                reasons += "需要 $buildingName Lv.${required.level}，当前为 Lv.${building?.level ?: 0}。"
-            }
+            prereqReasons += "需要 $buildingName Lv.${required.level}，当前为 Lv.${buildingLevels[required.dataId] ?: 0}。"
+            buildingGap = true
         }
         // 城墙可以用金币或圣水任选其一支付，无法只凭一种资源判断容量是否足够。
         if (rule.altResource.isBlank()) {
             for (cost in rule.costs) {
                 val capacity = capacityFor(cost.resource, goldCapacity, elixirCapacity, darkCapacity)
                 if (capacity != Long.MAX_VALUE && cost.amount > capacity) {
-                    reasons += "${if (isBuild) "建造" else "升级"}需要 ${formatAmount(cost.amount)}${resourceLabel(cost.resource)}，" +
+                    capacityReasons += "${if (isBuild) "建造" else "升级"}需要 ${formatAmount(cost.amount)}${resourceLabel(cost.resource)}，" +
                         "但当前最大储量只有 ${formatAmount(capacity)}，仓库容量不足。"
                 }
             }
         }
+        val reasons = prereqReasons + capacityReasons
+        /*
+         * 只有「缺口里的前置建筑在当前大本营等级下升得动」才算「需前置」：
+         * 需要更高本、或前置建筑本身就被大本营卡住，都属于这一档没法升，不给提示。
+         * 仓库容量不够同理，那是钱的问题，不是前置的问题。
+         */
+        val prereqSolvable = !hallGap &&
+            hallLevel > 0 &&
+            unmetBuildings.isNotEmpty() &&
+            capacityReasons.isEmpty() &&
+            unmetBuildings.all { required ->
+                canReachLevel(
+                    dataId = required.dataId,
+                    fromLevel = buildingLevels[required.dataId] ?: 0,
+                    targetLevel = required.level,
+                    hallLevel = hallLevel,
+                    night = night,
+                )
+            }
 
         return UpgradeDetail(
             name = name,
@@ -277,19 +318,56 @@ class UpgradeCatalog(context: Context) {
             costText = costText(rule),
             durationText = formatDuration(rule.durationSeconds),
             requiredHallText = if (rule.requiredHallLevel > 0) {
-                "$hallName ${rule.requiredHallLevel} 级"
+                if (hallGap) "$hallName ${rule.requiredHallLevel} 级（当前 $hallLevel 级）"
+                else "$hallName ${rule.requiredHallLevel} 级"
             } else {
                 "未标注"
             },
+            // 满足时只写要求等级；没满足时补上「当前几级」，点开就能看出还差多少。
             requiredBuildingsText = rule.requiredBuildings.joinToString("、") { req ->
-                "${CocNames.of(req.dataId) ?: req.dataId} Lv.${req.level}"
+                val buildingName = CocNames.of(req.dataId) ?: req.dataId.toString()
+                val current = buildingLevels[req.dataId] ?: 0
+                when {
+                    current >= req.level -> "$buildingName Lv.${req.level}"
+                    current <= 0 -> "$buildingName Lv.${req.level}（未建造）"
+                    else -> "$buildingName Lv.${req.level}（当前 Lv.$current）"
+                }
             }.ifBlank { "—" },
             canUpgrade = reasons.isEmpty(),
             reasons = reasons,
             dataMissing = false,
             notes = notes,
             isBuild = isBuild,
+            hallGap = hallGap,
+            buildingGap = buildingGap,
+            prereqSolvable = prereqSolvable,
         )
+    }
+
+    /**
+     * 一座前置建筑能不能只靠升级补到 [targetLevel]：从当前等级一路往上查目录，
+     * 途经任何一级要求的大本营等级超过当前本，就说明这条路现在走不通。
+     * 已经达标（targetLevel <= fromLevel）直接算通。
+     */
+    fun canReachLevel(
+        dataId: Int,
+        fromLevel: Int,
+        targetLevel: Int,
+        hallLevel: Int,
+        night: Boolean = false,
+    ): Boolean {
+        if (targetLevel <= fromLevel) return true
+        if (hallLevel <= 0) return false
+        val hallId = if (night) 1000034 else 1000001
+        var level = maxOf(0, fromLevel)
+        while (level < targetLevel) {
+            val rule = catalog.rules.firstOrNull {
+                it.dataId == dataId && it.fromLevel == level && it.requiredHallId == hallId
+            } ?: return false
+            if (rule.requiredHallLevel > hallLevel) return false
+            level += 1
+        }
+        return true
     }
 
     // ---------- 排期与补录用的「下一级升级」报价 ----------
