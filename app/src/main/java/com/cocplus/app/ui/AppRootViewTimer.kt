@@ -31,8 +31,6 @@ import com.cocplus.app.data.AppStateRepository
 import com.cocplus.app.data.AppTask
 import com.cocplus.app.data.GROUP_ARMY
 import com.cocplus.app.data.GROUP_BUILDING
-import com.cocplus.app.data.GameEvent
-import com.cocplus.app.data.GameEvents
 import com.cocplus.app.data.IdleAdvisor
 import com.cocplus.app.data.ReminderSync
 import com.cocplus.app.data.UpgradeCatalog
@@ -103,8 +101,6 @@ import com.cocplus.jsonimport.VillageEntity
 
         // 账号切换提到最上面：换号是这一页最高频的动作，先让人看清当前在哪个号上。
         addAccountSection(container, topDp = 16f)
-        // 「接下来」紧跟账号一行，改成和下方计时列表同一套行样式。
-        eventCard()?.let { container.addView(it, cardParams(16f)) }
         clipboardHintCard()?.let { container.addView(it, cardParams(14f)) }
         idleCard()?.let { container.addView(it, cardParams(14f)) }
 
@@ -427,14 +423,6 @@ import com.cocplus.jsonimport.VillageEntity
                     orientation = LinearLayout.VERTICAL
                     setPadding(0, 0, Design.dp(context, 4f), 0)
                     addAccountSection(this, topDp = 12f, tablet = true)
-                    eventCard()?.let {
-                        addView(
-                            it,
-                            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                                topMargin = Design.dp(context, 12f)
-                            },
-                        )
-                    }
                     clipboardHintCard()?.let {
                         addView(
                             it,
@@ -1130,146 +1118,3 @@ import com.cocplus.jsonimport.VillageEntity
         setOnClickListener { actions?.manualTask(offer) }
     }
 
-    /** 活动倒计时 + 英雄撞上联赛的提醒。改成和计时列表同一套行样式，一列往下扫更快。 */
-    internal fun AppRootView.eventCard(): View? {
-        val now = System.currentTimeMillis()
-        val events = GameEvents.upcoming(now, 3)
-        val heroes = repo.currentAccount().pendingTasks(now).filter {
-            it.dataId in 28_000_000..28_999_999 && GameEvents.heroBlockedByCwl(now, it.endAtMillis)
-        }
-        if (events.isEmpty() && heroes.isEmpty()) return null
-        return LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(
-                LinearLayout(context).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = Gravity.CENTER_VERTICAL
-                    addView(
-                        Components.groupTitle(context, "接下来"),
-                        LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
-                    )
-                    addView(
-                        Components.chip(context, "参考时间", small = true),
-                        LinearLayout.LayoutParams(
-                            ViewGroup.LayoutParams.WRAP_CONTENT,
-                            ViewGroup.LayoutParams.WRAP_CONTENT,
-                        ).apply { leftMargin = Design.dp(context, 10f) },
-                    )
-                },
-                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT),
-            )
-            events.forEach { event ->
-                addView(
-                    eventRow(event, now),
-                    LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                        topMargin = Design.dp(context, 10f)
-                    },
-                )
-            }
-            if (heroes.isNotEmpty()) {
-                val names = heroes.joinToString("、") { it.name }
-                addView(
-                    Visuals.warningStrip(
-                        context,
-                        "${heroes.size} 个英雄会在联赛期间完成",
-                        "$names 在联赛期间不可用",
-                    ),
-                    LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                        topMargin = Design.dp(context, 10f)
-                    },
-                )
-            }
-            addView(
-                Design.text(context, "具体开启时间以游戏内公告为准", 9f, Color.parseColor("#3DE2EAFA")),
-                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                    topMargin = Design.dp(context, 11f)
-                },
-            )
-        }
-    }
-
-    /** 单条活动：与计时行同一套排版（左图标、中间标题/提示、右侧时间），高度对齐更好扫。 */
-    private fun AppRootView.eventRow(event: GameEvent, now: Long): View = LinearLayout(context).apply {
-        val ongoing = event.isOngoing(now)
-        val tone = if (ongoing) "mint" else "gold"
-        orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
-        background = Components.glass(context, 19f)
-        setPadding(Design.dp(context, 15f), Design.dp(context, 13f), Design.dp(context, 15f), Design.dp(context, 13f))
-        addView(
-            Components.iconBox(
-                context,
-                when (event.id) {
-                    "cwl" -> "sword"
-                    "raid" -> "shield"
-                    "clan_games" -> "bolt"
-                    else -> "crown"
-                },
-                tone,
-                38f,
-                30f,
-                12f,
-            ),
-        )
-        addView(
-            LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER_VERTICAL
-                addView(
-                    Design.text(context, shortEventTitle(event), 13f, Color.parseColor("#FFEEF2FB"), bold = true).apply {
-                        maxLines = 1
-                        ellipsize = TextUtils.TruncateAt.END
-                    },
-                )
-                addView(
-                    Design.text(
-                        context,
-                        if (ongoing) "至 ${GameEvents.formatClock(event.endAtMillis)}" else shortEventHint(event),
-                        10f,
-                        Color.parseColor(if (ongoing) "#FF5FE3C0" else "#57E2EAFA"),
-                    ).apply {
-                        maxLines = 1
-                        ellipsize = TextUtils.TruncateAt.END
-                    },
-                    LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                        topMargin = Design.dp(context, 5f)
-                    },
-                )
-            },
-            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                setMargins(Design.dp(context, 12f), 0, Design.dp(context, 8f), 0)
-            },
-        )
-        addView(
-            Design.text(
-                context,
-                if (ongoing) "进行中" else GameEvents.formatCountdown(now, event.startAtMillis).removeSuffix("后"),
-                12.5f,
-                Visuals.accent(tone),
-                bold = true,
-            ).apply {
-                gravity = Gravity.END
-                maxLines = 1
-                ellipsize = TextUtils.TruncateAt.END
-            },
-            LinearLayout.LayoutParams(Design.dp(context, 96f), ViewGroup.LayoutParams.WRAP_CONTENT),
-        )
-    }
-
-    /** 活动名压到两三个字，小卡里才不会挤成两行。 */
-    private fun shortEventTitle(event: GameEvent): String = when (event.id) {
-        "cwl" -> "部落联赛"
-        "raid" -> "突袭周末"
-        "clan_games" -> "部落竞赛"
-        "season" -> "赛季结算"
-        else -> event.title
-    }
-
-    /** 一句话节奏提示，替换掉原来过长会被截断的 hint。 */
-    private fun shortEventHint(event: GameEvent): String = when (event.id) {
-        "cwl" -> "1 日报名 · 11 日结算"
-        "raid" -> "周五 15 点开"
-        "clan_games" -> "22 日起 6 天"
-        "season" -> "月底结算"
-        else -> event.hint
-    }

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 仅 debug 测试包生效：桌面名称与正式版区分 -->
+    <string name="app_name">临刻测试版</string>
+</resources>

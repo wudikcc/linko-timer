@@ -170,6 +170,7 @@ object Components {
         subtitle: String,
         extra: View? = null,
         titleMaxWidthDp: Float? = null,
+        compact: Boolean = false,
         onClose: () -> Unit,
     ): View =
         LinearLayout(context).apply {
@@ -182,7 +183,7 @@ object Components {
                         Design.text(
                             context,
                             title,
-                            18f,
+                            if (compact) 16f else 18f,
                             Color.parseColor("#FFEEF2FB"),
                             bold = true,
                             letterSpacing = 0.04f,
@@ -212,13 +213,14 @@ object Components {
                             LinearLayout.LayoutParams(0, 1, 1f),
                         )
                     }
+                    val closeSize = if (compact) 28f else 34f
                     addView(
                         FrameLayout(context).apply {
-                            background = glass(context, 14f, gold = true)
+                            background = glass(context, if (compact) 11f else 14f, gold = true)
                             isClickable = true
                             Design.focusable(this)
                             contentDescription = "关闭$title"
-                            addView(icon(context, "close", 17f, Color.parseColor("#FFEEF2FB")).apply {
+                            addView(icon(context, "close", if (compact) 14f else 17f, Color.parseColor("#FFEEF2FB")).apply {
                                 layoutParams = FrameLayout.LayoutParams(
                                     ViewGroup.LayoutParams.WRAP_CONTENT,
                                     ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -227,7 +229,7 @@ object Components {
                             })
                             setOnClickListener { onClose() }
                         },
-                        LinearLayout.LayoutParams(Design.dp(context, 34f), Design.dp(context, 34f)).apply {
+                        LinearLayout.LayoutParams(Design.dp(context, closeSize), Design.dp(context, closeSize)).apply {
                             leftMargin = Design.dp(context, 12f)
                         },
                     )
@@ -236,9 +238,9 @@ object Components {
             )
             if (subtitle.isNotBlank()) {
                 addView(
-                    Design.text(context, subtitle, 11.5f, Color.parseColor("#99E2EAFA")),
+                    Design.text(context, subtitle, if (compact) 10.5f else 11.5f, Color.parseColor("#99E2EAFA")),
                     LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                        topMargin = Design.dp(context, 7f)
+                        topMargin = Design.dp(context, if (compact) 3f else 7f)
                     },
                 )
             }

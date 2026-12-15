@@ -20,12 +20,12 @@ class AppDialogs(
     private val tasks = TaskDialogs(activity, repo, toast, host)
     private val settings = NotificationDialogs(activity, repo, toast, host)
     private val upgrade = UpgradeDetailDialogs(activity, host)
-    private val about = AboutDialog(activity, host)
     private val editor = TaskEditorDialogs(activity, repo, catalog, toast, host)
     private val share = ShareDialogs(activity, repo, catalog, toast, host)
     private val widgets = WidgetManagerDialogs(activity, repo, toast, host)
     private val updateController = UpdateController(activity)
     private val update = UpdateDialog(activity, host, updateController) { onStateChanged() }
+    private val about = AboutDialog(activity, host) { update.open() }
 
     fun openAccounts() = accounts.openAccounts()
     fun openAbout() = about.openAbout()

@@ -66,6 +66,11 @@ android {
     }
 
     buildTypes {
+        debug {
+            // 测试包与正式版并存：独立包名 + 独立数据，安装时不会覆盖正式版。
+            applicationIdSuffix = ".test"
+            versionNameSuffix = "-test"
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true

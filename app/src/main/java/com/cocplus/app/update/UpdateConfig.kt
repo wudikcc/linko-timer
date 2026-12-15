@@ -5,6 +5,7 @@ object UpdateConfig {
     const val REPO_NAME = "linko-timer"
 
     const val API_URL = "https://api.github.com/repos/$REPO_OWNER/$REPO_NAME/releases/latest"
+    const val REPO_URL = "https://github.com/$REPO_OWNER/$REPO_NAME"
     const val RELEASE_PAGE_URL = "https://github.com/$REPO_OWNER/$REPO_NAME/releases/latest"
     const val FIXED_APK_NAME = "linko-timer.apk"
 
