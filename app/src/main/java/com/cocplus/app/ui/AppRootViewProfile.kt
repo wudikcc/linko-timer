@@ -35,6 +35,7 @@ import com.cocplus.app.data.isPending
 import com.cocplus.app.data.pendingTasks
 import com.cocplus.app.data.UpgradeDetail
 import com.cocplus.app.design.Design
+import com.cocplus.app.update.UpdateStore
 import com.cocplus.jsonimport.CocIcons
 import com.cocplus.jsonimport.VillageEntity
 
@@ -176,10 +177,18 @@ import com.cocplus.jsonimport.VillageEntity
             addView(menuRow("user", "账号管理", "t-gold") { openProfilePanel("accounts") })
             addView(menuRow("bell", "通知与提醒", "t-gold") { openProfilePanel("notifications") })
             addView(menuRow("window", "桌面组件", "t-gold") { actions?.widgetManager() })
-            addView(menuRow("spark", "分享进度卡片", "t-gold") { actions?.shareProgress() })
-            addView(menuRow("spark", "主题切换", "t-gold", pendingTag = "未开发") {
+            addView(menuRow("share", "分享进度卡片", "t-gold") { actions?.shareProgress() })
+            addView(menuRow("theme", "主题切换", "t-gold", pendingTag = "未开发") {
                 actions?.toast("「主题切换」功能尚未开发，敬请期待")
             })
+            addView(
+                menuRow(
+                    "download",
+                    "检查更新",
+                    "t-gold",
+                    badge = if (UpdateStore.hasUpdate(context)) "有新版本" else null,
+                ) { actions?.checkUpdate() },
+            )
             addView(menuRow("info", "关于", "t-gold") { actions?.about() })
         }
 
@@ -258,6 +267,7 @@ import com.cocplus.jsonimport.VillageEntity
         title: String,
         tone: String?,
         pendingTag: String? = null,
+        badge: String? = null,
         click: () -> Unit,
     ): View =
         LinearLayout(context).apply {
@@ -289,10 +299,8 @@ import com.cocplus.jsonimport.VillageEntity
                     setMargins(Design.dp(context, 12f), 0, Design.dp(context, 12f), 0)
                 },
             )
-            if (pendingTag == null) {
-                addView(Components.icon(context, "chev", 15f, Color.parseColor("#4DE2EAFA")))
-            } else {
-                addView(
+            when {
+                pendingTag != null -> addView(
                     TextView(context).apply {
                         text = pendingTag
                         textSize = 10f
@@ -311,6 +319,10 @@ import com.cocplus.jsonimport.VillageEntity
                         )
                     },
                 )
+
+                badge != null -> addView(Components.chip(context, badge, gold = true, small = true))
+
+                else -> addView(Components.icon(context, "chev", 15f, Color.parseColor("#4DE2EAFA")))
             }
             setOnClickListener { click() }
         }

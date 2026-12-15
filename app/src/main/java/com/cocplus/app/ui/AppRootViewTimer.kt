@@ -744,7 +744,7 @@ import com.cocplus.jsonimport.VillageEntity
         if (appIcon != null) {
             image.setImageDrawable(appIcon)
         } else {
-            image.setImageResource(Design.icon(context, "spark"))
+            image.setImageResource(Design.icon(context, "sword"))
             runCatching { image.drawable.setTint(Color.parseColor("#FFFFC46B")) }
         }
         box.addView(image)
@@ -959,7 +959,7 @@ import com.cocplus.jsonimport.VillageEntity
             setPadding(Design.dp(context, 13f), Design.dp(context, 11f), Design.dp(context, 13f), Design.dp(context, 11f))
             isClickable = true
             Design.focusable(this)
-            addView(Components.iconBox(context, "spark", "gold", 30f, 16f, 10f))
+            addView(Components.iconBox(context, "world", "gold", 30f, 16f, 10f))
             addView(
                 LinearLayout(context).apply {
                     orientation = LinearLayout.VERTICAL
@@ -1202,7 +1202,7 @@ import com.cocplus.jsonimport.VillageEntity
                 when (event.id) {
                     "cwl" -> "sword"
                     "raid" -> "shield"
-                    "clan_games" -> "spark"
+                    "clan_games" -> "bolt"
                     else -> "crown"
                 },
                 tone,

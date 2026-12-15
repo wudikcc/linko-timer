@@ -71,7 +71,7 @@ class ShareDialogs(
         }
         root.addView(tip)
 
-        val share = Components.primaryButton(activity, "分享图片", "spark")
+        val share = Components.primaryButton(activity, "分享图片", "share")
         share.setOnClickListener {
             val uri = runCatching { renderAndSave(card) }.getOrNull()
             if (uri == null) {

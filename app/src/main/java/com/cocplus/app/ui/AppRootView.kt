@@ -50,6 +50,7 @@ interface AppActions {
     /** ongoingEndAtMillis 非 0 表示这一项正在升级，详情里优先显示进度而不是「可升级」。 */
     fun openUpgradeDetail(detail: UpgradeDetail, ongoingEndAtMillis: Long = 0L)
     fun about()
+    fun checkUpdate()
     fun toast(message: String)
 
     /** 手动补录计时；prefill 非空时直接带入选中升级的名称与时长。 */

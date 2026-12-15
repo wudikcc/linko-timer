@@ -58,7 +58,10 @@ class MainActivity : AppCompatActivity(), AppActions {
         rootView = AppRootView(this)
         setContentView(rootView)
         rootView.bind(this)
-        rootView.post { ReminderSync.rescheduleAll(this, repo.state) }
+        rootView.post {
+            ReminderSync.rescheduleAll(this, repo.state)
+            dialogs.autoCheckUpdate { rootView.refreshPage("profile") }
+        }
         handleWidgetIntent(intent)
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -74,6 +77,7 @@ class MainActivity : AppCompatActivity(), AppActions {
         resumedOnce = true
         NextCompletionWidget.requestRefresh(this)
         IdleAdvisor.notifyIfNeeded(this, repo, upgradeCatalog)
+        if (::dialogs.isInitialized) dialogs.resumeUpdateInstall()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -104,6 +108,8 @@ class MainActivity : AppCompatActivity(), AppActions {
 
     override fun about() = dialogs.openAbout()
 
+    override fun checkUpdate() = dialogs.openUpdate()
+
     override fun toast(message: String) = toastHost.show(message)
 
     override fun manualTask(prefill: UpgradeOffer?) = dialogs.openManualTask(prefill)
@@ -118,6 +124,11 @@ class MainActivity : AppCompatActivity(), AppActions {
         if (intent?.getBooleanExtra(NextCompletionWidget.EXTRA_OPEN_IMPORT, false) != true) return
         intent.removeExtra(NextCompletionWidget.EXTRA_OPEN_IMPORT)
         rootView.post { importDialogs.openImport() }
+    }
+
+    override fun onDestroy() {
+        if (::dialogs.isInitialized) dialogs.cancelUpdates()
+        super.onDestroy()
     }
 
     private fun requestNotificationPermission() {

@@ -25,6 +25,15 @@
 
 历史版本见 [Releases](https://github.com/wudikcc/linko-timer/releases)。
 
+## 应用内更新
+
+设置页提供「检查更新」，启动后也会每 24 小时最多静默检查一次；只有发现新版本时才在菜单行显示「有新版本」，不弹系统通知、不打断计时页。
+
+- 检查地址固定为 `https://api.github.com/repos/wudikcc/linko-timer/releases/latest`，按 tag 换算 `versionCode` 判断是否升级，不按发布时间判断。
+- 只下载 GitHub Release 里的 APK，下载完成后核对文件大小与 Release 提供的 SHA-256，再交给系统安装器；不会静默安装。
+- Android 8 及以上首次更新时，需要用户允许临刻「安装未知应用」。
+- 覆盖安装依赖同一签名密钥：后续发版必须继续使用当前 `LINKO_RELEASE_*` 签名配置，否则系统会拒绝安装，本地数据也无法继承。
+
 ## 功能特性
 
 - **JSON 导入**：在游戏设置中复制村庄 JSON，App 内点导入按钮读取剪贴板；打开导入弹窗时会自动识别剪贴板里尚未导入过的导出。

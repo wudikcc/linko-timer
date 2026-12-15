@@ -60,7 +60,9 @@ object Design {
         "edit" -> R.drawable.ic_edit
         "delete" -> R.drawable.ic_delete
         "more" -> R.drawable.ic_more
-        "spark" -> R.drawable.ic_spark
+        "share" -> R.drawable.ic_share
+        "theme" -> R.drawable.ic_theme
+        "download" -> R.drawable.ic_download
         "world" -> R.drawable.ic_world
         "lock" -> R.drawable.ic_lock
         "close" -> R.drawable.ic_close

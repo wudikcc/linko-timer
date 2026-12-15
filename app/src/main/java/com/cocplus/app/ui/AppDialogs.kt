@@ -6,6 +6,7 @@ import com.cocplus.app.data.AppStateRepository
 import com.cocplus.app.data.UpgradeCatalog
 import com.cocplus.app.data.UpgradeDetail
 import com.cocplus.app.data.UpgradeOffer
+import com.cocplus.app.update.UpdateController
 
 class AppDialogs(
     activity: Activity,
@@ -23,6 +24,8 @@ class AppDialogs(
     private val editor = TaskEditorDialogs(activity, repo, catalog, toast, host)
     private val share = ShareDialogs(activity, repo, catalog, toast, host)
     private val widgets = WidgetManagerDialogs(activity, repo, toast, host)
+    private val updateController = UpdateController(activity)
+    private val update = UpdateDialog(activity, host, updateController) { onStateChanged() }
 
     fun openAccounts() = accounts.openAccounts()
     fun openAbout() = about.openAbout()
@@ -37,4 +40,8 @@ class AppDialogs(
     fun openOfferPicker(title: String, onPick: (UpgradeOffer) -> Unit) = editor.openOfferPicker(title, onPick)
     fun openShare() = share.openShare()
     fun openWidgetManager() = widgets.openManager()
+    fun openUpdate() = update.open()
+    fun autoCheckUpdate(onAvailable: () -> Unit) = updateController.autoCheck { onAvailable() }
+    fun resumeUpdateInstall() = update.resumePendingInstall()
+    fun cancelUpdates() = updateController.cancel()
 }

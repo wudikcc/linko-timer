@@ -70,13 +70,14 @@ class DialogHost(private val activity: Activity) {
         return dialog to root
     }
 
-    fun show(dialog: Dialog, widthDp: Float) {
+    fun show(dialog: Dialog, widthDp: Float, onDismiss: (() -> Unit)? = null) {
         val maxWidth = activity.resources.displayMetrics.widthPixels - Design.dp(activity, 32f)
         val width = minOf(Design.dp(activity, widthDp), maxWidth)
         dialog.window?.setLayout(width, ViewGroup.LayoutParams.WRAP_CONTENT)
         activeDialog = dialog
         dialog.setOnDismissListener {
             if (activeDialog === dialog) activeDialog = null
+            onDismiss?.invoke()
         }
         dialog.show()
     }
