@@ -15,6 +15,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import com.cocplus.app.R
 import com.cocplus.app.data.AppStateRepository
+import com.cocplus.app.data.AppTask
 import com.cocplus.app.data.ReminderSync
 import com.cocplus.app.design.Design
 import com.cocplus.jsonimport.VillageJsonImporter
@@ -33,56 +34,42 @@ class ImportDialogs(
         if (activeDialog?.isShowing == true) return
         val (dialog, root) = createDialog(
             "导入村庄 JSON",
-            "在游戏设置页复制村庄 JSON 后，这里会自动识别剪贴板内容。",
+            "在游戏设置页复制村庄 JSON，打开这里会自动识别。",
         )
 
+        // 错误提示单独成行、默认不占位，避免空着一段高度。
         val error = TextView(activity).apply {
             textSize = 11f
             setTextColor(Color.parseColor("#FFFF8C8C"))
-            minimumHeight = Design.dp(activity, 16f)
+            visibility = View.GONE
         }
-        val infoCard = LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL
-            background = Components.glass(activity, 14f)
-            setPadding(Design.dp(activity, 14f), Design.dp(activity, 12f), Design.dp(activity, 14f), Design.dp(activity, 12f))
-            addView(
-                Design.text(
-                    activity,
-                    "合并导入只更新升级进度，保留你写的备注、收藏和导出后补录的计时；清空重建会丢弃这些内容。",
-                    11f,
-                    Color.parseColor("#99E2EAFA"),
-                ),
-            )
-            addView(
-                error,
-                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                    topMargin = Design.dp(activity, 8f)
-                },
-            )
+        fun setError(message: String?) {
+            if (message.isNullOrBlank()) {
+                error.text = ""
+                error.visibility = View.GONE
+            } else {
+                error.text = message
+                error.visibility = View.VISIBLE
+            }
         }
-        root.addView(infoCard)
+        fun matchWidth(top: Float = 0f): LinearLayout.LayoutParams =
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                if (top > 0f) topMargin = Design.dp(activity, top)
+            }
 
         val summaryHost = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
-        root.addView(
-            summaryHost,
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                topMargin = Design.dp(activity, 14f)
-            },
-        )
+        root.addView(summaryHost, matchWidth(top = 14f))
+        root.addView(error, matchWidth(top = 10f))
+
         val actionsHost = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
-        root.addView(
-            actionsHost,
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                topMargin = Design.dp(activity, 16f)
-            },
-        )
+        root.addView(actionsHost, matchWidth(top = 16f))
 
         fun close() {
             dialog.dismiss()
             activeDialog = null
         }
 
-        fun applyImport(raw: String, merge: Boolean, imported: List<com.cocplus.app.data.AppTask>) {
+        fun applyImport(raw: String, merge: Boolean, imported: List<AppTask>) {
             repo.villageSnapshot = runCatching { importer.parseSnapshot(raw) }.getOrNull()
             repo.currentAccount().tasks.toList().forEach { ReminderSync.cancel(activity, it.id) }
             if (merge) {
@@ -100,6 +87,18 @@ class ImportDialogs(
             }
         }
 
+        lateinit var parseClipboard: (Boolean) -> Unit
+
+        /** 未识别到可用剪贴板时的唯一主操作：读取并解析。 */
+        fun showEmpty(message: String?) {
+            summaryHost.removeAllViews()
+            setError(message)
+            actionsHost.removeAllViews()
+            val read = Components.primaryButton(activity, "读取剪贴板并解析", "plus")
+            read.setOnClickListener { parseClipboard(false) }
+            actionsHost.addView(read, matchWidth())
+        }
+
         fun buildActions(raw: String, computed: VillageImportResultUi) {
             actionsHost.removeAllViews()
             val merge = Components.primaryButton(activity, "合并导入（保留备注）", "check")
@@ -108,41 +107,31 @@ class ImportDialogs(
             rebuild.setOnClickListener {
                 applyImport(raw, merge = false, imported = computed.tasks)
             }
-            actionsHost.addView(merge)
-            actionsHost.addView(
-                rebuild,
-                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                    topMargin = Design.dp(activity, 10f)
-                },
-            )
+            actionsHost.addView(merge, matchWidth())
+            actionsHost.addView(rebuild, matchWidth(top = 10f))
             actionsHost.addView(
                 Design.text(
                     activity,
-                    "本次解析出 ${computed.tasks.size} 项升级计时" +
-                        if (computed.skipped > 0) "，跳过 ${computed.skipped} 项已结束或无效条目。" else "。",
-                    10f,
-                    Color.parseColor("#57E2EAFA"),
-                ),
-                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                    topMargin = Design.dp(activity, 10f)
-                },
+                    "清空重建会丢弃备注、收藏和导出后补录的计时。",
+                    9.5f,
+                    Color.parseColor("#80E2EAFA"),
+                ).apply { setLineSpacing(0f, 1.15f) },
+                matchWidth(top = 8f),
             )
         }
 
-        fun showSummary(raw: String, silent: Boolean) {
+        fun showSummary(raw: String, silent: Boolean): Boolean {
             val result = try {
                 importer.parse(raw)
             } catch (e: Exception) {
-                if (!silent) error.text = "解析失败：${e.message ?: "格式不正确"}"
-                actionsHost.removeAllViews()
-                return
+                if (!silent) showEmpty("解析失败：${e.message ?: "格式不正确"}")
+                return false
             }
             if (result.items.isEmpty()) {
-                if (!silent) error.text = "未发现包含 timer 的升级项；跳过 ${result.skippedCount} 项"
-                actionsHost.removeAllViews()
-                return
+                if (!silent) showEmpty("未发现包含 timer 的升级项；跳过 ${result.skippedCount} 项")
+                return false
             }
-            error.text = ""
+            setError(null)
             val tasks = result.items.map { item ->
                 repo.createTask(
                     name = item.displayName,
@@ -166,11 +155,22 @@ class ImportDialogs(
                             addView(Components.iconBox(activity, "check", "mint", 28f, 15f, 9f))
                             addView(
                                 Design.text(activity, "已识别村庄导出", 12f, Color.parseColor("#FFEEF2FB"), bold = true).apply {
-                                    (layoutParams as? LinearLayout.LayoutParams)?.setMargins(Design.dp(activity, 9f), 0, 0, 0)
+                                    maxLines = 1
                                 },
-                                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
+                                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                                    leftMargin = Design.dp(activity, 9f)
+                                },
+                            )
+                            // 已识别后不再放一个常驻大按钮，「重新读取剪贴板」收成卡片右上角的小胶囊。
+                            addView(
+                                Components.chip(activity, "重新读取", small = true).apply {
+                                    isClickable = true
+                                    Design.focusable(this)
+                                    setOnClickListener { parseClipboard(false) }
+                                },
                             )
                         },
+                        matchWidth(),
                     )
                     addView(
                         Design.text(
@@ -205,8 +205,10 @@ class ImportDialogs(
                         )
                     }
                 },
+                matchWidth(),
             )
             buildActions(raw, VillageImportResultUi(tasks = tasks, skipped = result.skippedCount))
+            return true
         }
 
         fun readClipboard(): String? = runCatching {
@@ -214,34 +216,26 @@ class ImportDialogs(
                 .primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString()
         }.getOrNull()
 
-        fun parseClipboard(silent: Boolean) {
+        parseClipboard = { silent ->
             val raw = readClipboard()
             val looksLikeVillage = raw != null && raw.trimStart().startsWith("{") &&
                 (raw.contains("\"buildings\"") || raw.contains("\"buildings2\""))
             if (raw.isNullOrBlank() || !looksLikeVillage) {
-                if (!silent) error.text = "剪贴板中没有村庄 JSON，请先在游戏中复制。"
-                return
+                if (silent) showEmpty(null) else showEmpty("剪贴板中没有村庄 JSON，请先在游戏中复制。")
+            } else if (!showSummary(raw, silent)) {
+                // 解析失败/没有有效条目时兜底回读取按钮；非静默场景已由 showSummary 显示具体错误。
+                if (silent) showEmpty(null)
             }
-            showSummary(raw, silent)
         }
 
         // 打开弹窗时先自动认一次剪贴板：有新的导出就直接给合并/重建两个选项。
-        parseClipboard(silent = true)
-
-        val readAgain = Components.primaryButton(activity, "读取剪贴板并解析", "plus")
-        readAgain.setOnClickListener { parseClipboard(silent = false) }
-        root.addView(
-            readAgain,
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                topMargin = Design.dp(activity, 12f)
-            },
-        )
+        parseClipboard(true)
 
         show(dialog)
     }
 
     private data class VillageImportResultUi(
-        val tasks: List<com.cocplus.app.data.AppTask>,
+        val tasks: List<AppTask>,
         val skipped: Int,
     )
 
