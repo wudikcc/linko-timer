@@ -285,6 +285,9 @@ import com.cocplus.jsonimport.VillageWorld
 
     internal fun AppRootView.showWorldTabContent(host: FrameLayout) {
         val view = worldTabContentCache.getOrPut(worldTab) { buildWorldContent(worldTab) }
+        // 缓存的 View 可能仍挂在重建前的旧 worldContentHost 上，直接 addView 会抛
+        // "The specified child already has a parent"。先从旧父容器摘下再复用。
+        (view.parent as? ViewGroup)?.removeView(view)
         host.removeAllViews()
         host.addView(view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
     }
