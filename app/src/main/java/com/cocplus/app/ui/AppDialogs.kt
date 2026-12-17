@@ -1,7 +1,6 @@
 package com.cocplus.app.ui
 
 import android.app.Activity
-import android.view.View
 import com.cocplus.app.data.AppStateRepository
 import com.cocplus.app.data.UpgradeCatalog
 import com.cocplus.app.data.UpgradeDetail
@@ -31,10 +30,8 @@ class AppDialogs(
     fun openAbout() = about.openAbout()
     fun openUpgradeDetail(detail: UpgradeDetail, ongoingEndAtMillis: Long = 0L) =
         upgrade.openUpgradeDetail(detail, ongoingEndAtMillis)
-    fun buildAccountsView(onSwitched: () -> Unit): View = accounts.buildAccountsView(onSwitched)
     fun openTask() = tasks.openTask()
     fun openSettings() = settings.openSettings()
-    fun buildNotificationsView(): View = settings.buildNotificationsView()
     fun openManualTask(prefill: UpgradeOffer? = null) = editor.openManualTask(prefill)
     fun openTaskDetail(taskId: String) = editor.openTaskDetail(taskId)
     fun openOfferPicker(title: String, onPick: (UpgradeOffer) -> Unit) = editor.openOfferPicker(title, onPick)

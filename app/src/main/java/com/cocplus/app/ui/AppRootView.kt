@@ -43,10 +43,8 @@ import com.cocplus.jsonimport.VillageEntity
 interface AppActions {
     fun openImport()
     fun openAccounts()
-    fun accountsPage(onSwitched: () -> Unit): View
     fun openTask()
     fun openSettings()
-    fun notificationsPage(): View
     /** ongoingEndAtMillis 非 0 表示这一项正在升级，详情里优先显示进度而不是「可升级」。 */
     fun openUpgradeDetail(detail: UpgradeDetail, ongoingEndAtMillis: Long = 0L)
     fun about()
@@ -103,7 +101,6 @@ class AppRootView @JvmOverloads constructor(
     internal val tabletPages = mutableMapOf<String, View>()
     internal val dirtyTabletPages = mutableSetOf<String>()
     internal var shownTabletPage: String? = null
-    internal var profilePanel = "menu"
     internal var iconsPrewarmed = false
     internal var worldLoading = false
     internal var worldTabBarView: View? = null
@@ -171,7 +168,7 @@ class AppRootView @JvmOverloads constructor(
             view.setPadding(0, bars.top, 0, bars.bottom)
             insets
         }
-        // 兼容旧版本持久化的二级页面：一律回到设置主页，避免启动后直接显示二级菜单
+        // 兼容旧版本持久化的账号/通知子页面：已改为弹窗，一律回到设置主页
         if (repo.state.phonePage in setOf("accounts", "notifications")) repo.setPhonePage("profile")
         if (repo.state.tabletPage in setOf("accounts", "notifications")) repo.setTabletPage("profile")
         repo.addListener(stateListener)
@@ -188,27 +185,10 @@ class AppRootView @JvmOverloads constructor(
 
     fun rerender(invalidateOtherPages: Boolean = false) = render(invalidateOtherPages)
 
-    /** 二级菜单属于设置页内部状态；离开或重新进入设置页都要复位，并重建缓存视图，避免再次进入时残留二级菜单。 */
-    internal fun resetProfilePanel() {
-        profilePanel = "menu"
-        dirtyPhonePages.add("profile")
-        dirtyTabletPages.add("profile")
-    }
-
-    /** 逐级返回：设置二级菜单 -> 设置，其它页面 -> 计时页；返回 false 表示已到首页。 */
+    /** 逐级返回：设置里的账号管理/通知管理已改为弹窗，这里只处理页面间返回，返回 false 表示已到首页。 */
     fun handleBack(): Boolean {
         val page = if (isTablet) repo.state.tabletPage else repo.state.phonePage
-        if (page == "profile" && profilePanel != "menu") {
-            closeProfilePanel()
-            return true
-        }
-        if (page in setOf("accounts", "notifications")) {
-            resetProfilePanel()
-            if (isTablet) repo.setTabletPage("profile") else repo.setPhonePage("profile")
-            return true
-        }
         if (page != "timer") {
-            resetProfilePanel()
             if (isTablet) repo.setTabletPage("timer") else repo.setPhonePage("timer")
             return true
         }
@@ -221,7 +201,6 @@ class AppRootView @JvmOverloads constructor(
     }
 
     internal fun navigatePhone(page: String) {
-        if (page == "profile" || repo.state.phonePage == "profile") resetProfilePanel()
         if (repo.state.phonePage == page) {
             if (page == "profile") refreshPage(page)
         } else {
@@ -230,7 +209,6 @@ class AppRootView @JvmOverloads constructor(
     }
 
     internal fun navigateTablet(page: String) {
-        if (page == "profile" || repo.state.tabletPage == "profile") resetProfilePanel()
         if (repo.state.tabletPage == page) {
             if (page == "profile") refreshPage(page)
         } else {
@@ -402,12 +380,6 @@ class AppRootView @JvmOverloads constructor(
         val header = when (page) {
             "timer" -> buildPhoneTimerHeader()
             "world" -> buildPhoneWorldHeader()
-            "accounts" -> buildSubPageHeader("ACCOUNT", "账号管理", "点击账号切换，点笔改名") {
-                navigatePhone("profile")
-            }
-            "notifications" -> buildSubPageHeader("NOTICE", "通知与提醒", "控制任务完成时的系统通知") {
-                navigatePhone("profile")
-            }
             else -> buildProfileHeader()
         }
         val scroll = ScrollView(context).apply {
@@ -424,8 +396,6 @@ class AppRootView @JvmOverloads constructor(
                     when (page) {
                         "timer" -> addPhoneTimerContent(this)
                         "world" -> addWorldPlaceholder(this)
-                        "accounts" -> actions?.accountsPage { navigatePhone("profile") }?.let { addView(it) }
-                        "notifications" -> actions?.notificationsPage()?.let { addView(it) }
                         else -> addProfileContent(this)
                     }
                 },
@@ -488,8 +458,7 @@ class AppRootView @JvmOverloads constructor(
         val group = nav as ViewGroup
         for (index in 0 until group.childCount) {
             val button = (group.getChildAt(index) as ViewGroup).getChildAt(0) as LinearLayout
-            val active = button.tag == repo.state.phonePage ||
-                (button.tag == "profile" && repo.state.phonePage in setOf("accounts", "notifications"))
+            val active = button.tag == repo.state.phonePage
             button.background = if (active) Components.goldGradient(context, 17f) else null
             val tint = Color.parseColor(if (active) "#FF261704" else "#57E2EAFA")
             (button.getChildAt(0) as ImageView).imageTintList = ColorStateList.valueOf(tint)
@@ -547,7 +516,7 @@ class AppRootView @JvmOverloads constructor(
     internal fun updateTablet(invalidateOtherPages: Boolean = true) {
         updateSidebarNav(tabletTimerNav, repo.state.tabletPage == "timer", repo.currentAccount().pendingTasks().size.toString())
         updateSidebarNav(tabletWorldNav, repo.state.tabletPage == "world", null)
-        updateSidebarNav(tabletProfileNav, repo.state.tabletPage in setOf("profile", "accounts", "notifications"), null)
+        updateSidebarNav(tabletProfileNav, repo.state.tabletPage == "profile", null)
         val pageHost = tabletPageHost ?: return
         val page = repo.state.tabletPage
         val pageChanged = shownTabletPage != page
@@ -581,52 +550,6 @@ class AppRootView @JvmOverloads constructor(
             when (page) {
                 "timer" -> addTabletTimerContent(this)
                 "world" -> addTabletWorldContent(this)
-                "accounts" -> {
-                    addView(
-                        buildSubPageHeader("ACCOUNT", "账号管理", "点击账号切换，点笔改名") {
-                            navigateTablet("profile")
-                        },
-                    )
-                    addView(
-                        ScrollView(context).apply {
-                            isVerticalScrollBarEnabled = false
-                            addView(
-                                LinearLayout(context).apply {
-                                    orientation = LinearLayout.VERTICAL
-                                    setPadding(Design.dp(context, 16f), 0, Design.dp(context, 16f), Design.dp(context, 16f))
-                                    actions?.accountsPage { navigateTablet("profile") }?.let { addView(it) }
-                                },
-                                FrameLayout.LayoutParams(Design.dp(context, 720f), ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                                    gravity = Gravity.CENTER_HORIZONTAL
-                                },
-                            )
-                        },
-                        LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f),
-                    )
-                }
-                "notifications" -> {
-                    addView(
-                        buildSubPageHeader("NOTICE", "通知与提醒", "控制任务完成时的系统通知") {
-                            navigateTablet("profile")
-                        },
-                    )
-                    addView(
-                        ScrollView(context).apply {
-                            isVerticalScrollBarEnabled = false
-                            addView(
-                                LinearLayout(context).apply {
-                                    orientation = LinearLayout.VERTICAL
-                                    setPadding(Design.dp(context, 16f), 0, Design.dp(context, 16f), Design.dp(context, 16f))
-                                    actions?.notificationsPage()?.let { addView(it) }
-                                },
-                                FrameLayout.LayoutParams(Design.dp(context, 720f), ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                                    gravity = Gravity.CENTER_HORIZONTAL
-                                },
-                            )
-                        },
-                        LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f),
-                    )
-                }
                 else -> addTabletProfileContent(this)
             }
         }

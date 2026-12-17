@@ -2,6 +2,7 @@ package com.cocplus.app.ui
 
 import android.app.Activity
 import android.app.Dialog
+import android.content.Context
 import android.graphics.Color
 import android.view.Gravity
 import android.view.View
@@ -24,6 +25,8 @@ class DialogHost(private val activity: Activity) {
      * @param footer 固定在弹窗底部的操作区（如按钮行），不随内容滚动；
      *               与 [show] 的 heightFraction 搭配使用，中间内容区自动占满剩余高度并滚动。
      * @param stickyHeader 标题区固定在弹窗顶部、使用紧凑样式，不随正文滚动；同样需要配合 [show] 的 heightFraction。
+     * @param adaptiveHeight 与 [stickyHeader] / [footer] 搭配使用：弹窗高度随内容自适应，但最高不超过屏幕约 82%；
+     *                       超出时只有中间的正文区域滚动。此时 [show] 不要再传 heightFraction。
      */
     fun createDialog(
         title: String,
@@ -33,9 +36,12 @@ class DialogHost(private val activity: Activity) {
         dense: Boolean = false,
         footer: ((Dialog) -> View?)? = null,
         stickyHeader: Boolean = false,
+        adaptiveHeight: Boolean = false,
     ): Pair<Dialog, LinearLayout> {
         val dialog = Dialog(activity, R.style.Theme_LinkoDialog)
-        val body = ScrollView(activity).apply {
+        // 浮窗在 WRAP_CONTENT 高度下不会自动按屏幕封顶，列表类弹窗内容多时会溢出屏幕；
+        // 这里统一限制正文最大高度，超出部分在弹窗内部滚动。
+        val body = BoundedScrollView(activity).apply {
             isVerticalScrollBarEnabled = false
             setBackgroundResource(R.drawable.bg_dialog)
         }
@@ -101,10 +107,18 @@ class DialogHost(private val activity: Activity) {
         body.addView(root, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         val footerView = footer?.invoke(dialog)
         if (footerView != null || stickyHeader) {
-            // 有固定头/底时：外层负责圆角背景与纵向排布，ScrollView 只占中间剩余高度。
-            val container = LinearLayout(activity).apply {
-                orientation = LinearLayout.VERTICAL
-                setBackgroundResource(R.drawable.bg_dialog)
+            // 有固定头/底时：外层负责圆角背景与纵向排布，ScrollView 只占中间区域。
+            // 固定高度模式由内部权重占满剩余空间；自适应模式则由容器按实际高度计算正文上限。
+            val container = if (adaptiveHeight) {
+                val maxTotalHeight = (activity.resources.displayMetrics.heightPixels * 0.82f).toInt()
+                AdaptiveDialogContainer(activity, maxTotalHeight).apply {
+                    setBackgroundResource(R.drawable.bg_dialog)
+                }
+            } else {
+                LinearLayout(activity).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setBackgroundResource(R.drawable.bg_dialog)
+                }
             }
             body.background = null
             if (fixedHeader != null) {
@@ -115,7 +129,11 @@ class DialogHost(private val activity: Activity) {
             }
             container.addView(
                 body,
-                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f),
+                if (adaptiveHeight) {
+                    LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                } else {
+                    LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
+                },
             )
             if (footerView != null) {
                 container.addView(
@@ -158,5 +176,64 @@ class DialogHost(private val activity: Activity) {
             onDismiss?.invoke()
         }
         dialog.show()
+    }
+}
+
+/** 高度不超过屏幕约 82% 的 ScrollView：窗口按内容自适应，但内容再长也不会撑出屏幕。 */
+internal class BoundedScrollView(context: Context) : ScrollView(context) {
+    var maxHeight = (context.resources.displayMetrics.heightPixels * 0.82f).toInt()
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val mode = MeasureSpec.getMode(heightMeasureSpec)
+        val size = MeasureSpec.getSize(heightMeasureSpec)
+        val boundedSpec = if (mode == MeasureSpec.EXACTLY) {
+            heightMeasureSpec
+        } else {
+            val limit = if (mode != MeasureSpec.UNSPECIFIED && size > 0) minOf(size, maxHeight) else maxHeight
+            MeasureSpec.makeMeasureSpec(limit, MeasureSpec.AT_MOST)
+        }
+        super.onMeasure(widthMeasureSpec, boundedSpec)
+    }
+}
+
+/**
+ * 头尾固定的自适应容器：先测出顶部标题与底部操作区占用的高度，
+ * 再把剩余空间作为中间滚动正文的最大高度，使弹窗总高不超过屏幕约 82%。
+ */
+private class AdaptiveDialogContainer(
+    context: Context,
+    private val maxTotalHeight: Int,
+) : LinearLayout(context) {
+    init {
+        orientation = VERTICAL
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        var fixedHeight = 0
+        for (i in 0 until childCount) {
+            val child = getChildAt(i)
+            if (child is BoundedScrollView) continue
+            val lp = child.layoutParams as? LayoutParams ?: continue
+            measureChildWithMargins(
+                child,
+                widthMeasureSpec,
+                0,
+                MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED),
+                0,
+            )
+            fixedHeight += child.measuredHeight + lp.topMargin + lp.bottomMargin
+        }
+        for (i in 0 until childCount) {
+            val child = getChildAt(i)
+            if (child is BoundedScrollView) {
+                // 键盘弹出等场景下系统可能只给到更小的可用高度，取两者中的较小值。
+                val available = when (MeasureSpec.getMode(heightMeasureSpec)) {
+                    MeasureSpec.UNSPECIFIED -> maxTotalHeight
+                    else -> minOf(maxTotalHeight, MeasureSpec.getSize(heightMeasureSpec))
+                }
+                child.maxHeight = (available - fixedHeight).coerceAtLeast(Design.dp(context, 140f))
+            }
+        }
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
 }

@@ -241,7 +241,7 @@ class ImportDialogs(
 
     private fun createDialog(title: String, subtitle: String): Pair<Dialog, LinearLayout> {
         val dialog = Dialog(activity, R.style.Theme_LinkoDialog)
-        val body = ScrollView(activity).apply {
+        val body = BoundedScrollView(activity).apply {
             isVerticalScrollBarEnabled = false
             setBackgroundResource(R.drawable.bg_dialog)
         }

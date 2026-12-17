@@ -6,7 +6,6 @@ import android.content.Intent
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
-import android.view.View
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
@@ -95,13 +94,9 @@ class MainActivity : AppCompatActivity(), AppActions {
 
     override fun openAccounts() = dialogs.openAccounts()
 
-    override fun accountsPage(onSwitched: () -> Unit): View = dialogs.buildAccountsView(onSwitched)
-
     override fun openTask() = dialogs.openTask()
 
     override fun openSettings() = dialogs.openSettings()
-
-    override fun notificationsPage(): View = dialogs.buildNotificationsView()
 
     override fun openUpgradeDetail(detail: UpgradeDetail, ongoingEndAtMillis: Long) =
         dialogs.openUpgradeDetail(detail, ongoingEndAtMillis)

@@ -7,6 +7,7 @@ import android.app.TimePickerDialog
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
 import android.text.InputFilter
 import android.text.InputType
 import android.view.ContextThemeWrapper
@@ -41,121 +42,165 @@ class AccountDialogs(
 ) {
     fun openAccounts() {
         if (host.isShowing()) return
-        val (dialog, root) = host.createDialog("账号管理", "点击账号切换，点名称后的笔可直接改名。")
-        root.addView(buildAccountsView { dialog.dismiss() })
-        host.show(dialog, 440f)
-    }
-
-    fun buildAccountsView(onSwitched: () -> Unit): View {
-        val root = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
-        // 列表与「添加账号」共用一张卡：容器边界只留一次，行与行之间交给细线，
-        // 避免多个独立圆角卡把一页切成好几块。
-        val card = LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL
-            background = Components.glass(activity, 20f)
-            setPadding(
-                Design.dp(activity, 4f), Design.dp(activity, 4f),
-                Design.dp(activity, 4f), Design.dp(activity, 4f),
-            )
-        }
-        val listHost = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
-        val addHost = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
-        card.addView(listHost)
-        card.addView(addHost)
-        root.addView(
-            card,
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT),
-        )
-
         var activeCommit: (() -> Unit)? = null
         var addExpanded = false
+        var refreshList: () -> Unit = {}
+        val footerHost = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
 
-        fun render() {
-            activeCommit?.invoke()
-            activeCommit = null
-            listHost.removeAllViews()
-            addHost.removeAllViews()
-
-            val accounts = repo.state.accounts
-            accounts.forEachIndexed { index, account ->
-                listHost.addView(
-                    accountOption(account, onSwitched, onBeginEdit = { commit -> activeCommit = commit }),
-                    LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT),
-                )
-                if (index < accounts.lastIndex) listHost.addView(rowDivider(52f, 8f))
-            }
-
-            addHost.addView(rowDivider(12f, 12f))
+        // 底部固定区：未展开时显示「添加账号」按钮，展开时切换成添加表单。
+        fun renderFooter() {
+            footerHost.removeAllViews()
             if (addExpanded) {
-                addHost.addView(
+                footerHost.addView(
                     buildAddForm(
                         onSubmit = { name ->
                             val account = repo.addAccount(name)
                             addExpanded = false
-                            render()
+                            refreshList()
+                            renderFooter()
                             toast.show("已添加「${account.name}」，点击账号可切换")
                         },
                         onCancel = {
                             addExpanded = false
-                            render()
+                            renderFooter()
                         },
                     ),
+                    LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT),
                 )
             } else {
-                addHost.addView(
-                    LinearLayout(activity).apply {
-                        orientation = LinearLayout.HORIZONTAL
-                        gravity = Gravity.CENTER_VERTICAL
-                        setPadding(
-                            Design.dp(activity, 10f), Design.dp(activity, 10f),
-                            Design.dp(activity, 10f), Design.dp(activity, 10f),
-                        )
-                        isClickable = true
-                        Design.focusable(this)
-                        contentDescription = "添加账号"
-                        addView(
-                            FrameLayout(activity).apply {
-                                // 与账号行的 38dp 图标盒同尺寸，保证加号中心、文字起点都对齐。
-                                layoutParams = LinearLayout.LayoutParams(Design.dp(activity, 38f), Design.dp(activity, 38f))
-                                background = GradientDrawable().apply {
-                                    shape = GradientDrawable.RECTANGLE
-                                    cornerRadius = Design.dp(activity, 12f).toFloat()
-                                    setStroke(
-                                        Design.dp(activity, 1f),
-                                        Color.parseColor("#4DFFC46B"),
-                                        Design.dp(activity, 3f).toFloat(),
-                                        Design.dp(activity, 3f).toFloat(),
-                                    )
-                                }
-                                addView(
-                                    Components.icon(activity, "plus", 15f, Color.parseColor("#FFFFC46B")).apply {
-                                        layoutParams = FrameLayout.LayoutParams(
-                                            ViewGroup.LayoutParams.WRAP_CONTENT,
-                                            ViewGroup.LayoutParams.WRAP_CONTENT,
-                                            Gravity.CENTER,
-                                        )
-                                    },
-                                )
-                            },
-                        )
-                        addView(
-                            Design.text(activity, "添加账号", 13f, Color.parseColor("#FFFFC46B"), bold = true),
-                            LinearLayout.LayoutParams(
-                                ViewGroup.LayoutParams.WRAP_CONTENT,
-                                ViewGroup.LayoutParams.WRAP_CONTENT,
-                            ).apply { leftMargin = Design.dp(activity, 12f) },
-                        )
-                        setOnClickListener {
-                            addExpanded = true
-                            render()
-                        }
+                footerHost.addView(
+                    buildAddRow {
+                        addExpanded = true
+                        renderFooter()
                     },
+                    LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT),
                 )
             }
         }
-        render()
-        return root
+
+        val (dialog, root) = host.createDialog(
+            "账号管理",
+            "点击账号切换，点名称后的笔可直接改名。",
+            440f,
+            stickyHeader = true,
+            adaptiveHeight = true,
+            footer = { buildAccountsFooter(footerHost) },
+        )
+        // 键盘弹出时让窗口自身压缩到键盘上方，避免顶部标题被推出屏幕、底部表单被键盘挡住。
+        dialog.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+
+        // 中间正文只放账号列表：头部与底部固定，列表超出时在此区域内滚动。
+        val listHost = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        root.addView(
+            LinearLayout(activity).apply {
+                orientation = LinearLayout.VERTICAL
+                background = Components.glass(activity, 20f)
+                setPadding(
+                    Design.dp(activity, 4f), Design.dp(activity, 4f),
+                    Design.dp(activity, 4f), Design.dp(activity, 4f),
+                )
+                addView(listHost)
+            },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT),
+        )
+
+        fun renderList() {
+            activeCommit?.invoke()
+            activeCommit = null
+            listHost.removeAllViews()
+            val accounts = repo.state.accounts
+            accounts.forEachIndexed { index, account ->
+                listHost.addView(
+                    accountOption(
+                        account,
+                        onSwitched = { dialog.dismiss() },
+                        onBeginEdit = { commit -> activeCommit = commit },
+                    ),
+                    LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT),
+                )
+                if (index < accounts.lastIndex) listHost.addView(rowDivider(52f, 8f))
+            }
+        }
+        refreshList = { renderList() }
+        renderList()
+        renderFooter()
+        host.show(dialog, 440f)
     }
+
+    /** 底部固定区的外壳：细分隔线 + 圆角卡片背景，与中间列表卡片同一套视觉。 */
+    private fun buildAccountsFooter(content: View): View =
+        LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(
+                Design.dp(activity, 24f), Design.dp(activity, 12f),
+                Design.dp(activity, 24f), Design.dp(activity, 20f),
+            )
+            addView(
+                View(activity).apply { setBackgroundColor(Color.parseColor("#14FFFFFF")) },
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Design.dp(activity, 1f)).apply {
+                    bottomMargin = Design.dp(activity, 12f)
+                },
+            )
+            addView(
+                LinearLayout(activity).apply {
+                    orientation = LinearLayout.VERTICAL
+                    background = Components.glass(activity, 16f)
+                    setPadding(
+                        Design.dp(activity, 4f), Design.dp(activity, 4f),
+                        Design.dp(activity, 4f), Design.dp(activity, 4f),
+                    )
+                    addView(content)
+                },
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT),
+            )
+        }
+
+    /** 底部固定的「添加账号」入口。 */
+    private fun buildAddRow(onClick: () -> Unit): View =
+        LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(
+                Design.dp(activity, 10f), Design.dp(activity, 10f),
+                Design.dp(activity, 10f), Design.dp(activity, 10f),
+            )
+            isClickable = true
+            Design.focusable(this)
+            contentDescription = "添加账号"
+            addView(
+                FrameLayout(activity).apply {
+                    // 与账号行的 38dp 图标盒同尺寸，保证加号中心、文字起点都对齐。
+                    layoutParams = LinearLayout.LayoutParams(Design.dp(activity, 38f), Design.dp(activity, 38f))
+                    background = GradientDrawable().apply {
+                        shape = GradientDrawable.RECTANGLE
+                        cornerRadius = Design.dp(activity, 12f).toFloat()
+                        setStroke(
+                            Design.dp(activity, 1f),
+                            Color.parseColor("#4DFFC46B"),
+                            Design.dp(activity, 3f).toFloat(),
+                            Design.dp(activity, 3f).toFloat(),
+                        )
+                    }
+                    addView(
+                        Components.icon(activity, "plus", 15f, Color.parseColor("#FFFFC46B")).apply {
+                            layoutParams = FrameLayout.LayoutParams(
+                                ViewGroup.LayoutParams.WRAP_CONTENT,
+                                ViewGroup.LayoutParams.WRAP_CONTENT,
+                                Gravity.CENTER,
+                            )
+                        },
+                    )
+                },
+            )
+            addView(
+                Design.text(activity, "添加账号", 13f, Color.parseColor("#FFFFC46B"), bold = true),
+                LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                ).apply { leftMargin = Design.dp(activity, 12f) },
+            )
+            setOnClickListener { onClick() }
+        }
 
     /** 卡内分隔线：从文字起始处开始，和行内容对齐。 */
     private fun rowDivider(insetStartDp: Float, insetEndDp: Float): View =
@@ -491,7 +536,17 @@ class AccountDialogs(
 
         val content = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            background = Components.glass(activity, 14f)
+            // 浮层脱离弹窗的深色底，必须自带不透明底色，否则会透出后面的账号列表文字。
+            background = LayerDrawable(
+                arrayOf(
+                    GradientDrawable().apply {
+                        shape = GradientDrawable.RECTANGLE
+                        cornerRadius = Design.dp(activity, 14f).toFloat()
+                        setColor(Color.parseColor("#FA0D121C"))
+                    },
+                    Components.glass(activity, 14f),
+                ),
+            )
             setPadding(Design.dp(activity, 4f), Design.dp(activity, 4f), Design.dp(activity, 4f), Design.dp(activity, 4f))
             addView(item("重命名", "#FFEEF2FB") { onRename() })
             addView(item("删除账号", "#FFFF9B9B") { confirmDelete(account) })

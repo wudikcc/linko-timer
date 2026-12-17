@@ -40,10 +40,11 @@ class NotificationDialogs(
         if (host.isShowing()) return
         val (dialog, root) = host.createDialog("通知与提醒", "控制任务完成时的系统通知。")
         root.addView(buildNotificationsView())
-        host.show(dialog, 440f)
+        // 内容较长：固定在屏幕大部分高度内，其余内容在弹窗内部滚动。
+        host.show(dialog, 440f, heightFraction = 0.82f)
     }
 
-    fun buildNotificationsView(): View {
+    private fun buildNotificationsView(): View {
         val root = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
 
         fun sectionCard(title: String, iconName: String): LinearLayout = LinearLayout(activity).apply {
@@ -92,46 +93,6 @@ class NotificationDialogs(
             addView(switch)
         }
         root.addView(row)
-
-        val exactOn = com.cocplus.reminder.ReminderScheduler.canScheduleExact(activity)
-        val exactRow = LinearLayout(activity).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            background = Components.glass(activity, 16f)
-            setPadding(Design.dp(activity, 14f), Design.dp(activity, 12f), Design.dp(activity, 14f), Design.dp(activity, 12f))
-            addView(
-                LinearLayout(activity).apply {
-                    orientation = LinearLayout.VERTICAL
-                    addView(Design.text(activity, "精确提醒", 13f, Color.parseColor("#FFEEF2FB"), bold = true))
-                    addView(
-                        Design.text(
-                            activity,
-                            if (exactOn) {
-                                "由系统在到点瞬间唤醒，平时不后台运行、无常驻通知"
-                            } else {
-                                "未授权 · 提醒可能延迟，点此前往系统设置开启"
-                            },
-                            11f,
-                            Color.parseColor("#57E2EAFA"),
-                        ).apply {
-                            (layoutParams as? LinearLayout.LayoutParams)?.setMargins(0, Design.dp(activity, 5f), 0, 0)
-                        },
-                    )
-                },
-                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
-            )
-            if (!exactOn) {
-                setOnClickListener {
-                    com.cocplus.reminder.ReminderScheduler.requestExactAlarmPermission(activity)
-                }
-            }
-        }
-        root.addView(
-            exactRow,
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                topMargin = Design.dp(activity, 10f)
-            },
-        )
 
         val leadCard = sectionCard("统一提醒时间", "clock")
         root.addView(
